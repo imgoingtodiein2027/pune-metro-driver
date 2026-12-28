@@ -1,0 +1,309 @@
+#!/usr/bin/env python3
+"""Bundle modular Pune Metro Driver v6 sources into standalone self-contained HTML."""
+import os
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.join(ROOT, "src")
+
+JS_FILES = [
+    os.path.join(SRC, "data.js"),
+    os.path.join(ROOT, "paf_data.js"),
+    os.path.join(SRC, "audio.js"),
+    os.path.join(SRC, "engine3d.js"),
+    os.path.join(SRC, "npc.js"),
+    os.path.join(SRC, "train.js"),
+    os.path.join(SRC, "world.js"),
+    os.path.join(SRC, "game.js"),
+    os.path.join(SRC, "ui.js"),
+]
+
+for jf in JS_FILES:
+    res = subprocess.run(["node", "--check", jf], capture_output=True, text=True)
+    if res.returncode != 0:
+        print(f"SYNTAX ERROR in {jf}:\n{res.stderr}", file=sys.stderr)
+        sys.exit(1)
+
+css = open(os.path.join(SRC, "styles.css"), encoding="utf-8").read()
+js_bundle = "\n\n".join(open(jf, encoding="utf-8").read() for jf in JS_FILES)
+
+HTML_TEMPLATE = f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Pune Metro Driver · Realistic 3D Simulator</title>
+  <meta name="description" content="Realistic 3D Pune Metro Driver & Passenger Simulator across Purple, Aqua, and Pink Lines with ATC signals, live timetable, and trilingual PA.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%238a3fae'/%3E%3Cpath d='M16 18h32l4 24H12z' fill='%23f2f1ea'/%3E%3Crect x='20' y='22' width='10' height='10' rx='2' fill='%23182430'/%3E%3Crect x='34' y='22' width='10' height='10' rx='2' fill='%23182430'/%3E%3Crect x='14' y='44' width='36' height='4' rx='2' fill='%23f4249a'/%3E%3C/svg%3E">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+{css}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="shell" id="shell">
+      <canvas id="c"></canvas>
+
+      <div class="hud">
+        <!-- Top HUD Strip -->
+        <div class="hud-top">
+          <div class="hud-cluster">
+            <div class="glass-pill line-badge">
+              <span class="line-dot" id="lineDot" style="color:#8a3fae;background:#8a3fae"></span>
+              <span id="lineLabel">Purple Line 1</span>
+            </div>
+            <div class="glass-pill stat-stack">
+              <span class="stat-label">Next Stop</span>
+              <span class="stat-val" id="nextStop">PCMC</span>
+            </div>
+            <div class="glass-pill stat-stack">
+              <span class="stat-label">Clock</span>
+              <span class="stat-val num" id="clockVal">12:00</span>
+            </div>
+          </div>
+
+          <div class="hud-center-top">
+            <div class="sig-pill">
+              <span class="sig-lamp" id="sigLamp"></span>
+              <span class="num" id="sigText">LIM 80</span>
+            </div>
+            <div class="pa-pill" id="paPill">PA · PURPLE</div>
+            <div class="fps-badge" id="fpsBadge">60 FPS</div>
+          </div>
+
+          <div class="hud-cluster">
+            <button class="hud-btn" id="btnCam" type="button">CAM: CAB</button>
+            <button class="hud-btn active" id="btnPA" type="button">PA: ON</button>
+            <button class="hud-btn" id="btnMap" type="button">Map</button>
+            <button class="hud-btn" id="btnStats" type="button">Stats</button>
+            <button class="hud-btn" id="btnSettings" type="button">Quality</button>
+            <button class="hud-btn accent2" id="btnMenu" type="button">Lines</button>
+          </div>
+        </div>
+
+        <!-- Middle Toast & Approach Stop Guide -->
+        <div class="hud-mid">
+          <div class="msg" id="msg"></div>
+          <div class="stop-guide" id="stopGuide" hidden>
+            <div class="stop-guide-head">
+              <span>PLATFORM STOP TARGET</span>
+              <span class="num" id="stopDist">120 m to STOP</span>
+            </div>
+            <div class="stop-track">
+              <div class="stop-zone"></div>
+              <div class="stop-perfect"></div>
+              <div class="stop-needle" id="stopNeedle" style="left:10%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom HUD Strip -->
+        <div class="hud-bottom">
+          <div class="hud-bottom-main">
+            <div class="telemetry-card">
+              <div class="speed-block">
+                <span class="speed-num num" id="speedVal">0</span>
+                <span class="speed-unit">KM/H</span>
+              </div>
+              <div class="notch-pill num" id="notchVal">N</div>
+              <div class="stat-stack">
+                <span class="stat-label">On Board</span>
+                <span class="stat-val num" id="loadVal">140/975</span>
+              </div>
+              <div class="stat-stack" id="scorePill" hidden>
+                <span class="stat-label">Score</span>
+                <span class="stat-val num" id="scoreVal" style="color:var(--accent-2)">0</span>
+              </div>
+            </div>
+
+            <div class="ctrl-dock" id="ctrlDock"></div>
+          </div>
+
+          <div class="rail-wrap">
+            <div class="rail-head">
+              <span id="railLabel">Station 1 of 13</span>
+              <span id="railMeta">PCMC → Swargate</span>
+            </div>
+            <div class="rail" id="rail">
+              <div class="rail-fill" id="railFill"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Smartphone Timetable Widget (Passenger Mode) -->
+      <div class="phone-card" id="phoneCard" hidden>
+        <div class="phone-notch"></div>
+        <div id="phoneBody"></div>
+      </div>
+
+      <!-- Start Overlay -->
+      <div class="overlay" id="startOverlay">
+        <div class="panel-card">
+          <div class="panel-head">
+            <div>
+              <div class="eyebrow">Maha Metro · Realistic 3D Simulator</div>
+              <h2>Pune Metro Driver &amp; Ride</h2>
+            </div>
+          </div>
+          <p class="muted-text">Drive the 3-coach Titagarh train from the cab with ATC limits &amp; station precision scoring, or walk platforms and coaches as a passenger on live timetables.</p>
+          <div class="scroll-list" id="startLines" style="gap:8px"></div>
+          <div class="setting-row" style="margin:6px 0 10px">
+            <span>Choose Character</span>
+            <div class="seg-group">
+              <button class="seg-btn active" data-avatar="male" type="button">Male</button>
+              <button class="seg-btn" data-avatar="female" type="button">Female</button>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn-pill teal" id="btnStartDrive" type="button">Quick Drive (Purple Cab)</button>
+            <button class="btn-pill" id="btnStartMap" type="button">Live 3-Line Map</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Line & Station Selector Modal -->
+      <div class="overlay" id="metroOverlay" hidden>
+        <div class="panel-card">
+          <div class="panel-head">
+            <div>
+              <div class="eyebrow">Select Line &amp; Station</div>
+              <h2>Pune Metro Timetable</h2>
+            </div>
+            <button class="close-btn" data-close type="button">Close ✕</button>
+          </div>
+          <div class="btn-row" id="metroTabs"></div>
+          <div class="btn-row">
+            <button class="btn-pill" id="metroDirBtn" type="button">Direction ⇄</button>
+            <button class="btn-pill teal" id="metroDriveBtn" type="button">Drive This Line (Cab)</button>
+          </div>
+          <div class="scroll-list" id="metroList" style="max-height:48vh"></div>
+        </div>
+      </div>
+
+      <!-- Live 3-Line Network Map Modal -->
+      <div class="overlay" id="mapOverlay" hidden>
+        <div class="panel-card">
+          <div class="panel-head">
+            <div>
+              <div class="eyebrow">Live Dispatch</div>
+              <h2>All 3 Pune Metro Lines</h2>
+            </div>
+            <button class="close-btn" data-close type="button">Close ✕</button>
+          </div>
+          <canvas id="mapCanvas" width="800" height="860" style="width:100%;height:auto;background:#0c0f18;border-radius:12px"></canvas>
+          <div class="scroll-list" id="mapSummary" style="gap:6px"></div>
+        </div>
+      </div>
+
+      <!-- Ridership Stats Modal -->
+      <div class="overlay" id="statsOverlay" hidden>
+        <div class="panel-card" style="max-width:420px">
+          <div class="panel-head">
+            <div>
+              <div class="eyebrow">Weekday Demand Profile</div>
+              <h2>Ridership &amp; Coach Load</h2>
+            </div>
+            <button class="close-btn" data-close type="button">Close ✕</button>
+          </div>
+          <div id="statsGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13px"></div>
+          <canvas id="statsCanvas" width="360" height="150" style="width:100%;height:auto;border-radius:10px"></canvas>
+        </div>
+      </div>
+
+      <!-- Quality, Time & Audio Settings Modal -->
+      <div class="overlay" id="settingsOverlay" hidden>
+        <div class="panel-card" style="max-width:420px">
+          <div class="panel-head">
+            <div>
+              <div class="eyebrow">Performance &amp; Environment</div>
+              <h2>Graphics &amp; Simulation</h2>
+            </div>
+            <button class="close-btn" data-close type="button">Close ✕</button>
+          </div>
+          <div class="setting-row">
+            <span>Player Character</span>
+            <div class="seg-group">
+              <button class="seg-btn active" data-avatar="male" type="button">Male</button>
+              <button class="seg-btn" data-avatar="female" type="button">Female</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <span>Graphics Quality</span>
+            <div class="seg-group">
+              <button class="seg-btn" data-qual="low" type="button">Low</button>
+              <button class="seg-btn" data-qual="balanced" type="button">Balanced</button>
+              <button class="seg-btn" data-qual="high" type="button">High</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <span>Time of Day</span>
+            <div class="seg-group">
+              <button class="seg-btn" data-time="live" type="button">Live</button>
+              <button class="seg-btn" data-time="dawn" type="button">Dawn</button>
+              <button class="seg-btn" data-time="day" type="button">Day</button>
+              <button class="seg-btn" data-time="dusk" type="button">Dusk</button>
+              <button class="seg-btn" data-time="night" type="button">Night</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <span>Sim Speed</span>
+            <div class="seg-group">
+              <button class="seg-btn" data-warp="1" type="button">1×</button>
+              <button class="seg-btn" data-warp="5" type="button">5×</button>
+              <button class="seg-btn" data-warp="20" type="button">20×</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <span>Train &amp; Motor SFX</span>
+            <button class="hud-btn" id="setSfxBtn" type="button">ON</button>
+          </div>
+          <div class="setting-row">
+            <span>Commuter Voices (Gendered)</span>
+            <button class="hud-btn active" id="setNpcVoiceBtn" type="button">ON</button>
+          </div>
+          <div class="setting-row" style="border-bottom:none">
+            <span>FPS Counter</span>
+            <button class="hud-btn" id="setFpsBtn" type="button">HIDDEN</button>
+          </div>
+          <p class="muted-text" style="font-size:11.5px">Keys: W/S or ↑/↓ Power/Brake · A/D Walk · Q/E Notches · C Camera · H Horn · V Wipers · P Phone · Space Brake</p>
+        </div>
+      </div>
+
+      <!-- End of Line Motorman Scorecard -->
+      <div class="overlay" id="endOverlay" hidden>
+        <div class="panel-card" style="text-align:center">
+          <div class="eyebrow" id="endTitle">Terminated at Swargate</div>
+          <div class="grade" id="gradeVal">S</div>
+          <h2 id="gradeTitle" style="margin:0">Master Motorman</h2>
+          <p class="muted-text">Total Score <b class="num" id="finalScore">0</b> pts · Run Time <span class="num" id="finalTime">0:00</span></p>
+          <div class="results" id="resultsList"></div>
+          <div class="btn-row">
+            <button class="btn-pill teal" id="btnRestartShift" type="button">Drive Again</button>
+            <button class="btn-pill" id="btnEndMenu" type="button">Choose Line</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+{js_bundle}
+
+// Boot application
+(function() {{
+  var game = window.PM_GAME.initGame();
+  window.PM_UI = window.PM_UI_INIT(game);
+}})();
+  </script>
+</body>
+</html>
+"""
+
+for out_name in ("index.html", "Pune Metro Driver v6.html"):
+    out_path = os.path.join(ROOT, out_name)
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.write(HTML_TEMPLATE)
+    print(f"Built {out_path} ({len(HTML_TEMPLATE) / 1024:.1f} KB)")

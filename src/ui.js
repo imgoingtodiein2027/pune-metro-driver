@@ -1,0 +1,626 @@
+// ---------- Dirty-Checked Glassmorphic HUD, Modals, Network Map & Phone App ----------
+(function(G) {
+  "use strict";
+
+  var D = G.PM_DATA;
+  var A = G.PM_AUDIO;
+  var E = G.PM_3D;
+
+  function el(p, tag, cls, txt, fn) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (txt != null) e.textContent = txt;
+    if (fn) { e.type = 'button'; e.onclick = fn; }
+    p.appendChild(e);
+    return e;
+  }
+
+  function initUI(game) {
+    var S = game.S;
+    var shell = document.getElementById('shell');
+
+    // Cache DOM nodes
+    var lineDot = document.getElementById('lineDot');
+    var lineLabelEl = document.getElementById('lineLabel');
+    var nextStopEl = document.getElementById('nextStop');
+    var clockValEl = document.getElementById('clockVal');
+    var sigLampEl = document.getElementById('sigLamp');
+    var sigTextEl = document.getElementById('sigText');
+    var paPillEl = document.getElementById('paPill');
+    var fpsBadgeEl = document.getElementById('fpsBadge');
+
+    var speedValEl = document.getElementById('speedVal');
+    var notchValEl = document.getElementById('notchVal');
+    var loadValEl = document.getElementById('loadVal');
+    var scorePillEl = document.getElementById('scorePill');
+    var scoreValEl = document.getElementById('scoreVal');
+
+    var msgEl = document.getElementById('msg');
+    var stopGuideEl = document.getElementById('stopGuide');
+    var stopDistEl = document.getElementById('stopDist');
+    var stopNeedleEl = document.getElementById('stopNeedle');
+
+    var railLabelEl = document.getElementById('railLabel');
+    var railMetaEl = document.getElementById('railMeta');
+    var railEl = document.getElementById('rail');
+    var railFill = document.getElementById('railFill');
+
+    var ctrlDock = document.getElementById('ctrlDock');
+    var phoneCard = document.getElementById('phoneCard');
+    var phoneBody = document.getElementById('phoneBody');
+
+    // Top Buttons
+    var btnCam = document.getElementById('btnCam');
+    var btnPA = document.getElementById('btnPA');
+    var btnMap = document.getElementById('btnMap');
+    var btnStats = document.getElementById('btnStats');
+    var btnSettings = document.getElementById('btnSettings');
+    var btnMenu = document.getElementById('btnMenu');
+
+    // Overlays
+    var startOverlay = document.getElementById('startOverlay');
+    var metroOverlay = document.getElementById('metroOverlay');
+    var mapOverlay = document.getElementById('mapOverlay');
+    var statsOverlay = document.getElementById('statsOverlay');
+    var settingsOverlay = document.getElementById('settingsOverlay');
+    var endOverlay = document.getElementById('endOverlay');
+
+    // Build Start Screen Line Picker
+    var startLines = document.getElementById('startLines');
+    var vk = 'purple', vd = 1;
+    Object.keys(D.LINES).forEach(function(k) {
+      var l = D.LINES[k];
+      var st = l.st;
+      var b = el(startLines, 'button', 'line-btn', null, null);
+      b.style.background = 'linear-gradient(135deg, ' + l.edge + 'dd, #1a1c26 88%)';
+      b.style.borderLeft = '5px solid ' + l.band;
+      el(b, 'b', '', l.label + ' · ' + st[0].name + ' → ' + st[st.length - 1].name);
+      el(b, 'span', '', l.info);
+      b.onclick = function() {
+        vk = k; vd = 1;
+        startOverlay.hidden = true;
+        openMetroModal(k, 1);
+      };
+    });
+
+    document.getElementById('btnStartDrive').onclick = function() {
+      startOverlay.hidden = true;
+      game.startDrive(vk, vd);
+    };
+    document.getElementById('btnStartMap').onclick = function() {
+      startOverlay.hidden = true;
+      openNetworkMap();
+    };
+
+    function syncAvatarButtons() {
+      document.querySelectorAll('[data-avatar]').forEach(function(b) {
+        b.classList.toggle('active', b.dataset.avatar === S.avatar);
+        b.onclick = function() {
+          game.setAvatar(b.dataset.avatar);
+          syncAvatarButtons();
+        };
+      });
+    }
+    syncAvatarButtons();
+
+    // Context-Sensitive Bottom Control Dock
+    var dockMode = '';
+    var pwrBtnEl = null, brkBtnEl = null, atoBtnEl = null, skipWaitBtn = null, boardBtn = null, depBtn = null;
+
+    function bindHold(elBtn, onDown, onUp) {
+      var active = false;
+      function down(ev) { ev.preventDefault(); active = true; elBtn.classList.add('active'); onDown(); }
+      function up(ev) { if (ev) ev.preventDefault(); if (!active) return; active = false; elBtn.classList.remove('active'); onUp(); }
+      elBtn.addEventListener('pointerdown', down);
+      elBtn.addEventListener('pointerup', up);
+      elBtn.addEventListener('pointerleave', up);
+      elBtn.addEventListener('pointercancel', up);
+    }
+
+    function buildDock(mode) {
+      if (dockMode === mode) return;
+      dockMode = mode;
+      ctrlDock.innerHTML = '';
+      pwrBtnEl = brkBtnEl = atoBtnEl = skipWaitBtn = boardBtn = depBtn = null;
+
+      if (mode === 'walk') {
+        function holdKey(lbl, keyName) {
+          var b = el(ctrlDock, 'button', 'dock-btn', lbl);
+          bindHold(b, function() { game.keys[keyName] = 1; }, function() { game.keys[keyName] = 0; });
+          return b;
+        }
+        holdKey('◀', 'left');
+        holdKey('▲ Walk', 'up');
+        holdKey('▼ Back', 'down');
+        holdKey('▶', 'right');
+        el(ctrlDock, 'div', 'dock-sep');
+        el(ctrlDock, 'button', 'dock-btn', 'Sit / Stand', game.toggleSit);
+        el(ctrlDock, 'button', 'dock-btn', 'Phone', function() { S.phone = !S.phone; });
+        el(ctrlDock, 'button', 'dock-btn', '1st / 3rd', function() { S.fp = !S.fp; });
+        skipWaitBtn = el(ctrlDock, 'button', 'dock-btn highlight', 'Board Next Train', game.skipPlatformWait);
+        boardBtn = el(ctrlDock, 'button', 'dock-btn primary', 'Step On Board', function() {
+          if (game.inTrain()) game.stepOffTrain(); else game.boardStepIn();
+        });
+        el(ctrlDock, 'button', 'dock-btn', 'Drive Cab', function() { game.setCamMode('cab'); });
+      } else {
+        atoBtnEl = el(ctrlDock, 'button', 'dock-btn', S.auto ? 'ATO: ON' : 'MANUAL', function() {
+          S.auto = !S.auto;
+          setMsgSafe(S.auto ? 'ATO Autopilot Engaged' : 'Manual Motorman Control');
+        });
+        el(ctrlDock, 'button', 'dock-btn', 'Horn', function() { A.auHorn(); });
+        depBtn = el(ctrlDock, 'button', 'dock-btn highlight', 'Depart', game.departEarly);
+        el(ctrlDock, 'div', 'dock-sep');
+        brkBtnEl = el(ctrlDock, 'button', 'dock-btn brk', 'BRAKE ▼');
+        pwrBtnEl = el(ctrlDock, 'button', 'dock-btn pwr', 'POWER ▲');
+        bindHold(brkBtnEl, function() { game.setBrakeHold(true); }, function() { game.setBrakeHold(false); });
+        bindHold(pwrBtnEl, function() { game.setPowerHold(true); }, function() { game.setPowerHold(false); });
+        el(ctrlDock, 'div', 'dock-sep');
+        el(ctrlDock, 'button', 'dock-btn', 'Walk Coaches', function() { game.setCamMode('walk'); });
+      }
+    }
+
+    function setMsgSafe(t) { S.msg = t; S.msgTimer = 2.0; }
+
+    // Top Bar Actions
+    btnCam.onclick = game.cycleCamera;
+    btnPA.onclick = function() {
+      var on = A.togglePA();
+      btnPA.textContent = on ? 'PA: ON' : 'PA: OFF';
+      btnPA.classList.toggle('active', on);
+    };
+    A.onChipUpdate(function(on, speaking, lk) {
+      paPillEl.textContent = on ? (speaking ? 'PA · SPEAKING' : 'PA · ' + D.LINES[lk].label.split(' ')[0].toUpperCase()) : 'PA · MUTED';
+      paPillEl.classList.toggle('speaking', on && speaking);
+    });
+
+    btnMap.onclick = openNetworkMap;
+    btnStats.onclick = openStatsModal;
+    btnSettings.onclick = openSettingsModal;
+    btnMenu.onclick = function() { openMetroModal(S.lineKey, S.dir); };
+
+    // Close modal buttons
+    document.querySelectorAll('[data-close]').forEach(function(btn) {
+      btn.onclick = function() {
+        btn.closest('.overlay').hidden = true;
+      };
+    });
+
+    // Metro Line & Station Selector Modal
+    var liveTimer = 0;
+    function openMetroModal(lineKey, dir) {
+      vk = lineKey || vk;
+      vd = dir || vd;
+      metroOverlay.hidden = false;
+      var tabs = document.getElementById('metroTabs');
+      tabs.innerHTML = '';
+      Object.keys(D.LINES).forEach(function(k) {
+        var b = el(tabs, 'button', 'btn-pill', D.LINES[k].label, function() { openMetroModal(k, 1); });
+        b.style.background = D.LINES[k].edge;
+        b.style.opacity = k === vk ? '1' : '0.45';
+      });
+      var st = D.getStationList(vk, vd);
+      var dirBtn = document.getElementById('metroDirBtn');
+      dirBtn.textContent = 'Direction: ' + st[0].name + ' → ' + st[st.length - 1].name + ' ⇄';
+      dirBtn.onclick = function() { openMetroModal(vk, -vd); };
+
+      var driveBtn = document.getElementById('metroDriveBtn');
+      driveBtn.onclick = function() {
+        metroOverlay.hidden = true;
+        game.startDrive(vk, vd);
+      };
+
+      drawStationList();
+      clearInterval(liveTimer);
+      liveTimer = setInterval(function() {
+        if (metroOverlay.hidden) { clearInterval(liveTimer); return; }
+        drawStationList();
+      }, 1500);
+    }
+
+    function drawStationList() {
+      var listEl = document.getElementById('metroList');
+      var scrollT = listEl.scrollTop;
+      listEl.innerHTML = '';
+      var now = game.getSimSec();
+      var tr = D.liveTrains(vk, vd, now);
+      var st = D.getStationList(vk, vd);
+      var col = D.LINES[vk].edge;
+
+      st.forEach(function(s, i) {
+        var r = el(listEl, 'div', 'mm-row');
+        if (i < st.length - 1) {
+          var ln = el(r, 'div', 'mm-line');
+          ln.style.background = col;
+        }
+        var dot = el(r, 'div', 'mm-dot' + (s.underground ? ' ug' : ''));
+        dot.style.background = col;
+        var nm = el(r, 'div', 'mm-name', s.name);
+        if (s.underground) el(nm, 'span', 'mm-tag', ' · UG');
+
+        var here = null;
+        for (var j = 0; j < tr.length; j++) {
+          if (tr[j].i === i) { here = tr[j]; break; }
+        }
+        if (here) {
+          el(r, 'button', 'mm-act drive', here.at ? 'Here · Ride' : 'Coming · Ride', function() {
+            metroOverlay.hidden = true;
+            game.rideLiveTrain(vk, vd, here);
+          });
+        }
+        var n = D.nextAt(vk, vd, i, now);
+        el(r, 'button', 'mm-act', n ? D.mins(n.arr - now) + ' · Wait' : 'Closed', function() {
+          metroOverlay.hidden = true;
+          game.waitAtStation(vk, vd, i);
+        });
+      });
+      listEl.scrollTop = scrollT;
+    }
+
+    // Live 3-Line Network Map Modal
+    var mapTimer = 0;
+    var PATHS = { purple: [[235, 22], [235, 250], [235, 405]], aqua: [[20, 350], [235, 250], [385, 250]], pink: [[20, 60], [235, 250], [235, 250]] };
+    var HUB = { purple: 9, aqua: 8, pink: 18 };
+    function onMap(k, st, m) {
+      var h = st[HUB[k]].worldX, end = st[st.length - 1].worldX, p = PATHS[k], a = p[0], b = p[1], f = m / h;
+      if (m > h && end > h) { a = p[1]; b = p[2]; f = (m - h) / (end - h); }
+      return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+    }
+
+    function openNetworkMap() {
+      mapOverlay.hidden = false;
+      var c = document.getElementById('mapCanvas');
+      var summary = document.getElementById('mapSummary');
+      clearInterval(mapTimer);
+
+      function draw() {
+        if (mapOverlay.hidden) { clearInterval(mapTimer); return; }
+        var g = c.getContext('2d'), now = game.getSimSec();
+        g.setTransform(2, 0, 0, 2, 0, 0);
+        g.clearRect(0, 0, 400, 430);
+        summary.innerHTML = '';
+
+        Object.keys(D.LINES).forEach(function(k) {
+          var l = D.LINES[k], st = D.getStationList(k, 1), end = st[st.length - 1].worldX, count = 0;
+          g.strokeStyle = l.edge; g.lineWidth = 5; g.beginPath();
+          PATHS[k].forEach(function(q, i) { if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); });
+          g.stroke();
+
+          g.fillStyle = '#fff';
+          st.forEach(function(s) { var q = onMap(k, st, s.worldX); g.beginPath(); g.arc(q[0], q[1], 2.2, 0, 7); g.fill(); });
+
+          [1, -1].forEach(function(d) {
+            D.liveTrains(k, d, now).forEach(function(t) {
+              count++;
+              var q = onMap(k, st, d > 0 ? t.x : end - t.x), off = d * 5;
+              g.fillStyle = l.edge; g.strokeStyle = '#fff'; g.lineWidth = 1.8;
+              g.beginPath(); g.arc(q[0] + off, q[1] + off, 5.5, 0, 7); g.fill(); g.stroke();
+            });
+          });
+
+          var btn = el(summary, 'button', 'mm-act', l.label + ' · ' + count + ' active trains · ' + (end / 1000).toFixed(1) + ' km', function() {
+            mapOverlay.hidden = true;
+            openMetroModal(k, 1);
+          });
+          btn.style.borderLeft = '4px solid ' + l.edge;
+          btn.style.textAlign = 'left';
+          btn.style.padding = '8px 10px';
+        });
+
+        g.fillStyle = '#eef2fa'; g.font = '700 11px sans-serif'; g.textAlign = 'left';
+        [['PCMC', 243, 24], ['Swargate', 243, 408], ['Vanaz', 10, 370], ['Ramwadi', 332, 240], ['Maan', 10, 48], ['District Court', 243, 268]].forEach(function(n) {
+          g.fillText(n[0], n[1], n[2]);
+        });
+        g.textAlign = 'right'; g.fillText(D.hms(now), 390, 20);
+      }
+
+      draw();
+      mapTimer = setInterval(draw, 500);
+    }
+
+    // Ridership Stats Modal
+    var statsTimer = 0;
+    function openStatsModal() {
+      statsOverlay.hidden = false;
+      var cv = document.getElementById('statsCanvas');
+      var grid = document.getElementById('statsGrid');
+      clearInterval(statsTimer);
+
+      function renderStats() {
+        if (statsOverlay.hidden) { clearInterval(statsTimer); return; }
+        var t = game.getSimSec();
+        var h = Math.floor(((t % 86400) + 86400) % 86400 / 3600);
+        var vol = D.hourVol(t);
+        var ld = D.loadLabel(t);
+        var wts = D.typeWeights(h);
+        var top = D.TYPE_KEYS.slice().sort(function(a, b) { return (wts[b] || 0) - (wts[a] || 0); }).slice(0, 3);
+        var fh = game.FLOW.h[h] || { i: 0, o: 0 };
+
+        grid.innerHTML =
+          '<div><div class="stat-label">Coach Load</div><b>' + S.load + ' / 975</b><br><span style="color:' + ld.c + '">' + ld.t + '</span></div>' +
+          '<div><div class="stat-label">Period</div><b>' + D.dayPart(h) + '</b><br>Got on ' + fh.i + ' · Off ' + fh.o + '</div>' +
+          '<div style="grid-column:1/-1"><div class="stat-label">Primary Riders Right Now</div>' + top.map(function(k) { return D.NPC_TYPES[k].label; }).join(' · ') + '</div>';
+
+        var g = cv.getContext('2d');
+        g.clearRect(0, 0, 360, 150);
+        g.fillStyle = '#0c0f18';
+        g.fillRect(0, 0, 360, 150);
+        var base = 118, k2 = Math.max(.12, 58 / Math.max(60, game.FLOW.peak));
+        for (var hh = 5; hh < 24; hh++) {
+          var f = game.FLOW.h[hh], vi = f ? f.i : 0, vo = f ? f.o : 0;
+          var x0 = 10 + (hh - 5) * 18, ex = D.HOURS_VOL[hh] / 12;
+          g.fillStyle = f ? '#a855f7' : 'rgba(168, 85, 247, 0.28)';
+          g.fillRect(x0, base - Math.max(1, vi * k2), 11, Math.max(1, vi * k2));
+          g.fillStyle = f ? '#18b8a8' : 'rgba(24, 184, 168, 0.28)';
+          g.fillRect(x0, base, 11, Math.max(1, vo * k2));
+          if (!f) {
+            g.fillStyle = 'rgba(255, 255, 255, 0.12)';
+            g.fillRect(x0, base - ex * 54, 11, ex * 54);
+          }
+          if (hh % 3 === 2) {
+            g.fillStyle = '#7e879c'; g.font = '10px monospace'; g.textAlign = 'center';
+            g.fillText(D.pad(hh), x0 + 5, 138);
+          }
+        }
+      }
+      renderStats();
+      statsTimer = setInterval(renderStats, 1000);
+    }
+
+    // Settings Modal (Quality, Time-of-Day, Speed Warp, Sound, FPS)
+    function openSettingsModal() {
+      settingsOverlay.hidden = false;
+      syncSettingButtons();
+    }
+
+    function syncSettingButtons() {
+      syncAvatarButtons();
+      document.querySelectorAll('[data-qual]').forEach(function(b) {
+        b.classList.toggle('active', b.dataset.qual === E.getQuality());
+        b.onclick = function() { E.setQuality(b.dataset.qual); syncSettingButtons(); };
+      });
+      document.querySelectorAll('[data-time]').forEach(function(b) {
+        b.classList.toggle('active', b.dataset.time === S.timePreset);
+        b.onclick = function() { game.setTimePreset(b.dataset.time); syncSettingButtons(); };
+      });
+      document.querySelectorAll('[data-warp]').forEach(function(b) {
+        b.classList.toggle('active', Number(b.dataset.warp) === S.warp);
+        b.onclick = function() { S.warp = Number(b.dataset.warp); syncSettingButtons(); };
+      });
+      var sfxBtn = document.getElementById('setSfxBtn');
+      sfxBtn.textContent = A.ANN.sfx ? 'ON' : 'OFF';
+      sfxBtn.classList.toggle('active', A.ANN.sfx);
+      sfxBtn.onclick = function() { A.toggleSFX(); syncSettingButtons(); };
+
+      var npcVoiceBtn = document.getElementById('setNpcVoiceBtn');
+      if (npcVoiceBtn) {
+        npcVoiceBtn.textContent = A.ANN.npcVoice ? 'ON' : 'OFF';
+        npcVoiceBtn.classList.toggle('active', A.ANN.npcVoice);
+        npcVoiceBtn.onclick = function() { A.toggleNpcVoice(); syncSettingButtons(); };
+      }
+
+      var fpsBtn = document.getElementById('setFpsBtn');
+      fpsBtn.textContent = S.showFPS ? 'VISIBLE' : 'HIDDEN';
+      fpsBtn.classList.toggle('active', S.showFPS);
+      fpsBtn.onclick = function() { S.showFPS = !S.showFPS; fpsBadgeEl.hidden = !S.showFPS; syncSettingButtons(); };
+    }
+
+    // End-of-Line Motorman Scorecard
+    function showEndOverlay() {
+      endOverlay.hidden = false;
+      var maxPossible = Math.max(1, S.perStation.length) * 120;
+      var pct = S.score / maxPossible;
+      var grade = pct >= 0.85 ? 'S' : pct >= 0.68 ? 'A' : pct >= 0.5 ? 'B' : 'C';
+      var title = pct >= 0.85 ? 'Master Motorman' : pct >= 0.68 ? 'Smooth Operator' : pct >= 0.5 ? 'Solid Shift' : 'Mind the Gap';
+      document.getElementById('endTitle').textContent = 'Terminated at ' + S.stations[S.stations.length - 1].name;
+      document.getElementById('gradeVal').textContent = grade;
+      document.getElementById('gradeTitle').textContent = title;
+      document.getElementById('finalScore').textContent = S.score;
+      var mm = Math.floor(S.elapsed / 60), ss = Math.floor(S.elapsed % 60);
+      document.getElementById('finalTime').textContent = mm + ':' + D.pad(ss);
+      var rl = document.getElementById('resultsList');
+      rl.innerHTML = '';
+      S.perStation.forEach(function(r) {
+        var row = el(rl, 'div', 'row');
+        el(row, 'span', '', r.name);
+        el(row, 'span', 'num', '+' + r.pts + ' (' + r.dist + 'm off)');
+      });
+    }
+    document.getElementById('btnRestartShift').onclick = function() {
+      endOverlay.hidden = true;
+      game.startDrive(S.lineKey, S.dir);
+    };
+    document.getElementById('btnEndMenu').onclick = function() {
+      endOverlay.hidden = true;
+      openMetroModal(S.lineKey, S.dir);
+    };
+
+    // Build Rail Dots only when line changes
+    var lastRailLine = '';
+    function rebuildRailDots() {
+      var key = S.lineKey + '|' + S.dir;
+      if (lastRailLine === key) return;
+      lastRailLine = key;
+      railEl.innerHTML = '';
+      S.stations.forEach(function(_, i) {
+        var d = document.createElement('div');
+        d.className = 'rail-dot';
+        d.style.left = (i / Math.max(1, S.stations.length - 1) * 100) + '%';
+        railEl.appendChild(d);
+      });
+      railEl.appendChild(railFill);
+    }
+
+    // Dirty-Checked HUD Sync (Zero DOM Thrashing!)
+    var cache = {};
+    var lastHeavyHud = 0;
+
+    function syncHUD(st) {
+      var now = performance.now();
+      var idx = Math.min(S.stationIdx, S.stations.length - 1);
+      var line = D.LINES[S.lineKey];
+      var target = S.stations[idx];
+      var distM = Math.round(target.worldX - S.x);
+      var spdKmh = S.phase === 'wait' ? 0 : Math.round(Math.abs(S.v) * 3.6);
+
+      // Line badge
+      if (cache.line !== S.lineKey + '|' + S.dir) {
+        cache.line = S.lineKey + '|' + S.dir;
+        lineDot.style.color = line.edge;
+        lineDot.style.background = line.edge;
+        lineLabelEl.textContent = line.label;
+        rebuildRailDots();
+      }
+
+      // Next stop + distance
+      var nextTxt = S.phase === 'finished'
+        ? 'Terminated'
+        : S.phase === 'wait'
+          ? ('Wait at ' + target.name)
+          : S.phase === 'dwell'
+            ? ('At ' + target.name + ' · ' + Math.ceil(S.dwellLeft) + 's')
+            : (target.name + ' · ' + distM + ' m');
+      if (cache.nextTxt !== nextTxt) {
+        cache.nextTxt = nextTxt;
+        nextStopEl.textContent = nextTxt;
+      }
+
+      // Clock & Speed & Notch
+      var clkTxt = D.hms(S.t).slice(0, 5) + (S.warp > 1 ? ' (' + S.warp + '×)' : '');
+      if (cache.clkTxt !== clkTxt) {
+        cache.clkTxt = clkTxt;
+        clockValEl.textContent = clkTxt;
+      }
+
+      if (cache.spdKmh !== spdKmh) {
+        cache.spdKmh = spdKmh;
+        speedValEl.textContent = spdKmh;
+      }
+
+      if (cache.notch !== st.notchLabel) {
+        cache.notch = st.notchLabel;
+        notchValEl.textContent = st.notchLabel;
+        notchValEl.className = 'notch-pill num' + (st.activeNotch > 0 ? ' pwr' : st.activeNotch < 0 ? ' brk' : '');
+      }
+
+      // Signal & ATC Limit
+      var sigStr = st.sig + ' · ' + st.limit;
+      if (cache.sig !== sigStr) {
+        cache.sig = sigStr;
+        sigLampEl.className = 'sig-lamp' + (st.sig === 'RED' ? ' red' : st.sig === 'YELLOW' ? ' yellow' : '');
+        sigTextEl.textContent = S.phase === 'dwell' ? 'HOLD' : ('LIM ' + st.limit);
+      }
+
+      // Camera label
+      var camTxt = S.camMode === 'cab' ? 'CAM: CAB' : S.camMode === 'outside' ? 'CAM: OUTSIDE' : 'CAM: WALK';
+      if (cache.camTxt !== camTxt) {
+        cache.camTxt = camTxt;
+        btnCam.textContent = camTxt;
+      }
+
+      // Score pill (visible in manual mode)
+      var showScore = !S.auto && S.phase !== 'intro';
+      if (cache.showScore !== showScore) {
+        cache.showScore = showScore;
+        scorePillEl.hidden = !showScore;
+      }
+      if (showScore && cache.score !== S.score) {
+        cache.score = S.score;
+        scoreValEl.textContent = S.score;
+      }
+
+      // Toast message
+      var msgShow = !!S.msg;
+      if (cache.msg !== S.msg || cache.msgShow !== msgShow) {
+        cache.msg = S.msg;
+        cache.msgShow = msgShow;
+        msgEl.textContent = S.msg;
+        msgEl.classList.toggle('show', msgShow);
+      }
+
+      // Stopping Precision Guide (Driver mode approaching station within 240m!)
+      var showGuide = S.phase === 'running' && !S.auto && distM <= 240 && distM >= -24;
+      if (cache.showGuide !== showGuide) {
+        cache.showGuide = showGuide;
+        stopGuideEl.hidden = !showGuide;
+      }
+      if (showGuide) {
+        var norm = Math.max(0, Math.min(100, 50 - (distM / 36) * 50));
+        stopNeedleEl.style.left = norm + '%';
+        var distStr = (distM >= 0 ? distM + ' m to STOP' : 'OVERSHOT ' + (-distM) + ' m');
+        if (cache.stopDist !== distStr) {
+          cache.stopDist = distStr;
+          stopDistEl.textContent = distStr;
+          stopDistEl.style.color = Math.abs(distM) <= 18 ? '#22c55e' : distM < -18 ? '#ef4444' : '#ffb020';
+        }
+      }
+
+      // Context Dock Mode + Dynamic Button States
+      buildDock(S.camMode === 'walk' ? 'walk' : 'driver');
+      if (atoBtnEl && cache.auto !== S.auto) {
+        cache.auto = S.auto;
+        atoBtnEl.textContent = S.auto ? 'ATO: ON' : 'MANUAL';
+        atoBtnEl.classList.toggle('active', S.auto);
+      }
+      if (skipWaitBtn) skipWaitBtn.hidden = S.phase !== 'wait';
+      if (boardBtn) {
+        boardBtn.hidden = !st.doorsOpen;
+        var bTxt = st.inTrain ? 'Step Off Train' : 'Step On Board';
+        if (cache.bTxt !== bTxt) { cache.bTxt = bTxt; boardBtn.textContent = bTxt; }
+      }
+      if (depBtn) depBtn.hidden = !(S.phase === 'dwell' && S.dwellLeft > 2);
+
+      // Throttled 4Hz UI updates (Load, Rail Progress, FPS, Phone App)
+      if (now - lastHeavyHud >= 250) {
+        lastHeavyHud = now;
+
+        var ldTxt = S.load + '/975';
+        if (cache.ldTxt !== ldTxt) { cache.ldTxt = ldTxt; loadValEl.textContent = ldTxt; }
+
+        if (S.showFPS) {
+          var fpsTxt = st.fps + ' FPS';
+          if (cache.fps !== fpsTxt) {
+            cache.fps = fpsTxt;
+            fpsBadgeEl.textContent = fpsTxt;
+            fpsBadgeEl.style.color = st.fps >= 45 ? '#22c55e' : st.fps >= 28 ? '#ffb020' : '#ef4444';
+          }
+        }
+
+        var rLbl = S.phase === 'finished' ? 'Journey Complete' : ('Station ' + (idx + 1) + ' of ' + S.stations.length);
+        if (cache.rLbl !== rLbl) { cache.rLbl = rLbl; railLabelEl.textContent = rLbl; }
+        var rMeta = S.stations[0].name + ' → ' + S.stations[S.stations.length - 1].name;
+        if (cache.rMeta !== rMeta) { cache.rMeta = rMeta; railMetaEl.textContent = rMeta; }
+
+        var pct = (idx / Math.max(1, S.stations.length - 1)) * 100;
+        railFill.style.width = pct + '%';
+        var dots = railEl.querySelectorAll('.rail-dot');
+        for (var d = 0; d < dots.length; d++) {
+          dots[d].classList.toggle('done', d < idx);
+          dots[d].classList.toggle('cur', d === idx && S.phase !== 'finished');
+        }
+
+        phoneCard.hidden = !S.phone;
+        if (S.phone) {
+          var q = S.sch && S.sch[idx];
+          var phTxt =
+            '<b>' + D.hms(S.t).slice(0, 5) + ' · ' + line.label + '</b>\n' +
+            (S.phase === 'dwell' ? 'At: ' : 'Next: ') + target.name + '\n' +
+            (q && S.phase !== 'dwell' ? ('Due: ' + D.hms(q.a).slice(0, 5) + ' (' + D.mins(q.a - S.t) + ')\n') : '') +
+            'Load: ' + S.load + ' / 975 (' + D.loadLabel(S.t).t + ')\n' +
+            'Upcoming: ' + S.stations.slice(idx + 1, idx + 4).map(function(x) { return x.name; }).join(', ');
+          if (cache.phTxt !== phTxt) {
+            cache.phTxt = phTxt;
+            phoneBody.innerHTML = phTxt.replace(/\n/g, '<br>');
+          }
+        }
+      }
+    }
+
+    return {
+      syncHUD: syncHUD,
+      showEndOverlay: showEndOverlay,
+      openMetroModal: openMetroModal
+    };
+  }
+
+  G.PM_UI_INIT = initUI;
+})(window);

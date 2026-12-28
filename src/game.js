@@ -1,0 +1,1047 @@
+// ---------- Unified Metro Simulation, Physics, Cameras & Seamless Driver/Passenger Switching ----------
+(function(G) {
+  "use strict";
+
+  var T = G.THREE;
+  var D = G.PM_DATA;
+  var A = G.PM_AUDIO;
+  var E = G.PM_3D;
+  var NPC = G.PM_NPC;
+  var TR = G.PM_TRAIN;
+  var W = G.PM_WORLD;
+
+  function initGame() {
+    var train = TR.buildTrain();
+    var world = W.buildWorld();
+    var riders = NPC.createCoachCrowd(train.root, train.seats, train.doorZs);
+
+    // Player Avatar (Selectable Male/Female using shared ultra-realistic rig!)
+    var mobileMesh = new T.Mesh(E.BG, E.M('#101218', { emissive: 0.5, emissiveColor: '#78c4ff' }));
+    mobileMesh.scale.set(0.075, 0.14, 0.014);
+    mobileMesh.position.set(0, -0.34, 0.04);
+
+    function spawnAvatar(kind) {
+      var preset = NPC.PLAYER_PRESETS[kind === 'female' ? 'female' : 'male'];
+      var m = NPC.person(E.scene, 4, 0.915, 16, kind === 'female' ? 2 : 3, null, preset);
+      m.userData.j.elbow[1].add(mobileMesh);
+      return m;
+    }
+    var me = spawnAvatar('male');
+
+    // Platform boarding/alighting walkers (9 pairs)
+    var walkers = [];
+    var walkerGroup = new T.Group();
+    E.scene.add(walkerGroup);
+    train.doorZs.forEach(function(dz, idx) {
+      for (var j = 0; j < 2; j++) {
+        var wg = NPC.person(walkerGroup, 0, 0, 0, idx * 3 + j + 7, D.NPC_TYPES[D.TYPE_KEYS[(idx + j) % 6]]);
+        walkers.push({ g: wg, z: dz + (j ? 0.25 : -0.25), out: j === 0, idx: idx });
+      }
+    });
+
+    // Game State
+    var S = {
+      avatar: 'male', // male | female
+      phase: 'intro', // intro | wait | running | dwell | finished
+      lineKey: 'purple',
+      dir: 1,
+      stations: D.getStationList('purple', 1),
+      stationIdx: 0,
+      x: 0,
+      v: 0,
+      a: 0,
+      notch: 0, // -4 (EB), -3..-1 (B3..B1), 0 (N), 1..4 (P1..P4)
+      auto: false, // ATO autopilot
+      warp: 1,
+      timePreset: 'live', // live | dawn | day | dusk | night
+      timeOffset: 0, // offset vs real wall clock
+      t: 0,
+      sch: null,
+      load: 140,
+      before: 140,
+      on: 0,
+      off: 0,
+      shownOn: 0,
+      shownOff: 0,
+      dwellAge: 0,
+      dwellLeft: 0,
+      score: 0,
+      perStation: [],
+      firstTry: true,
+      overshotOnce: false,
+      elapsed: 0,
+      camMode: 'cab', // cab | outside | walk
+      fp: false, // first-person inside walk
+      wipersOn: false,
+      px: 0,
+      pz: 14,
+      yaw: 0,
+      pitch: -0.05,
+      sit: null,
+      phone: false,
+      orbitYaw: 0.65,
+      orbitPitch: 0.28,
+      orbitDist: 22,
+      msg: '',
+      msgTimer: 0,
+      arrAnn: 0,
+      _dcb: 0,
+      _scA: 0,
+      _scM: 0,
+      _wsh: 0,
+      _jointDist: 0,
+      lastRiderLoad: -1,
+      lastRiderHour: -1,
+      oncomingX: 5000,
+      showFPS: true
+    };
+
+    var FLOW = { h: [], peak: 80 };
+    function flowHour(t) {
+      var h = Math.floor(((t % 86400) + 86400) % 86400 / 3600) % 24;
+      FLOW.h[h] = FLOW.h[h] || { i: 0, o: 0 };
+      return FLOW.h[h];
+    }
+
+    function realSec() {
+      var d = new Date();
+      return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000;
+    }
+
+    function getSimSec() {
+      if (S.timePreset === 'live') {
+        return ((realSec() + S.timeOffset) % 86400 + 86400) % 86400;
+      }
+      return ((S.t % 86400) + 86400) % 86400;
+    }
+
+    var PRESET_HOURS = { dawn: 6.35, day: 11.2, dusk: 17.95, night: 21.5 };
+    function setTimePreset(p) {
+      S.timePreset = p;
+      if (p === 'live') {
+        S.timeOffset = 0;
+        S.t = realSec();
+      } else {
+        var target = (PRESET_HOURS[p] || 11.2) * 3600;
+        S.t = target;
+      }
+      if (S.phase !== 'intro') {
+        // Re-align schedule cleanly around current simulation clock
+        var dep = nextDep(S.t);
+        plan(dep);
+      }
+    }
+
+    function nextDep(t) {
+      var stEnd = D.lastT(S.lineKey, S.dir);
+      var d = 6 * 3600;
+      while (d < t && d < stEnd) d += D.hw(S.lineKey, d);
+      return d < t ? t + 10 : d;
+    }
+
+    function plan(dep) {
+      S.sch = D.times(S.stations, D.LINES[S.lineKey].v, dep, S.lineKey, S.dir);
+    }
+
+    function setMsg(text, hold) {
+      S.msg = text || '';
+      S.msgTimer = text ? (hold || 2.4) : 0;
+    }
+
+    function setAvatar(kind) {
+      var next = kind === 'female' ? 'female' : 'male';
+      if (S.avatar === next && me) return;
+      S.avatar = next;
+      var oldPos = me.position.clone();
+      var oldRotY = me.rotation.y;
+      var oldVis = me.visible;
+      E.scene.remove(me);
+      me = spawnAvatar(next);
+      me.position.copy(oldPos);
+      me.rotation.y = oldRotY;
+      me.visible = oldVis;
+      NPC.pose(me, !!S.sit, S.phone);
+    }
+
+    function inTrain() { return S.px <= 1.48; }
+    function doorsOpen() { return S.phase === 'dwell' && S.dwellAge > 0.6 && S.dwellLeft > 0.8; }
+
+    function currentTarget() {
+      return S.stations[Math.min(S.stationIdx, S.stations.length - 1)];
+    }
+
+    function getSpeedLimit() {
+      if (S.phase !== 'running') return 0;
+      var target = currentTarget();
+      var dist = target.worldX - S.x;
+      if (dist < 110) return 35;
+      if (dist < 280) return 55;
+      return 80;
+    }
+
+    function getSignalAspect() {
+      if (S.phase === 'dwell') return 'RED';
+      var dist = currentTarget().worldX - S.x;
+      if (dist < 180) return 'YELLOW';
+      return 'GREEN';
+    }
+
+    function applyLine(k, d) {
+      S.lineKey = k;
+      S.dir = d;
+      S.stations = D.getStationList(k, d);
+      var l = D.LINES[k];
+      var orig = S.stations[0].name;
+      var term = S.stations[S.stations.length - 1].name;
+      train.applyLivery(l, term, orig);
+      A.setLineContext(k, d, S.stations);
+    }
+
+    var _camTargetPos = new T.Vector3();
+    var _camTargetLook = new T.Vector3();
+    var _camCurLook = new T.Vector3(0, 2, -20);
+    var _camInited = false;
+    var _targetYaw = 0, _targetPitch = -0.04, _targetOrbitYaw = 0.65, _targetOrbitPitch = 0.28, _targetOrbitDist = 22;
+
+    // Start Driving from Terminus (or from current line)
+    function startDrive(lineKey, dir) {
+      applyLine(lineKey || S.lineKey, dir || S.dir);
+      S.phase = 'running';
+      S.auto = false;
+      S.camMode = 'cab';
+      S.fp = false;
+      S.sit = null;
+      S.phone = false;
+      S.warp = 1;
+      S.x = 0;
+      S.v = 0;
+      S.a = 0;
+      S.notch = 0;
+      S.stationIdx = 1; // Driving toward Station 1!
+      S.score = 0;
+      S.perStation = [];
+      S.firstTry = true;
+      S.overshotOnce = false;
+      S.elapsed = 0;
+      S.px = 0;
+      S.pz = 14;
+      S.yaw = 0; _targetYaw = 0; _targetPitch = -0.04; _camInited = false;
+      S.t = S.timePreset === 'live' ? realSec() : (PRESET_HOURS[S.timePreset] || 11.2) * 3600;
+      plan(S.t - 15);
+      S.load = Math.round(120 + 480 * D.hourVol(S.t));
+      S.lastRiderLoad = -1;
+      S.oncomingX = S.stations[S.stations.length - 1].worldX * 0.45;
+
+      A.auInit();
+      A.paCancel();
+      A.paNext(1, true);
+      setMsg('Motorman Ready · Hold W / POWER to accelerate toward ' + S.stations[1].name, 4.0);
+    }
+
+    // Ride an active live train (Passenger or ATO)
+    function rideLiveTrain(lineKey, dir, tr) {
+      applyLine(lineKey, dir);
+      S.phase = tr.at ? 'dwell' : 'running';
+      S.auto = true;
+      S.camMode = 'walk';
+      S.fp = false;
+      S.sit = null;
+      S.phone = false;
+      S.warp = 1;
+      S.t = S.timePreset === 'live' ? realSec() : (PRESET_HOURS[S.timePreset] || 11.2) * 3600;
+      plan(tr.dep);
+      S.stationIdx = Math.max(1, tr.i);
+      S.x = tr.x;
+      S.v = tr.at ? 0 : D.LINES[lineKey].v;
+      S.a = 0;
+      S.notch = tr.at ? 0 : 2;
+      S.px = 0;
+      S.pz = 35.6;
+      S.yaw = 0; _targetYaw = 0; _targetPitch = -0.04; _camInited = false;
+      S.score = 0;
+      S.perStation = [];
+      S.dwellAge = tr.at ? 3 : 0;
+      S.dwellLeft = tr.at ? 10 : 0;
+      S.load = Math.round((140 + 620 * Math.min(1, D.hourVol(S.t))) * Math.sin(Math.PI * Math.max(1, tr.i) / S.stations.length));
+      S.lastRiderLoad = -1;
+      S.oncomingX = S.x + 1200;
+
+      A.auInit();
+      A.paCancel();
+      A.paNext(Math.min(S.stationIdx, S.stations.length - 1), true);
+      setMsg('On board ' + D.LINES[lineKey].label + ' · Walk coaches or press [C] for Cab', 3.5);
+    }
+
+    // Wait on platform at station i
+    function waitAtStation(lineKey, dir, i) {
+      applyLine(lineKey, dir);
+      var now = S.timePreset === 'live' ? realSec() : (PRESET_HOURS[S.timePreset] || 11.2) * 3600;
+      var n = D.nextAt(lineKey, dir, i, now);
+      S.t = now;
+      var arr = n ? n.arr : now + 180;
+      var dep = n ? n.dep : now + 180;
+      plan(dep);
+      if (i === 0) S.sch[0].a = dep;
+
+      S.phase = 'wait';
+      S.auto = true;
+      S.camMode = 'walk';
+      S.fp = false;
+      S.sit = null;
+      S.phone = false;
+      S.warp = 1;
+      S.stationIdx = i;
+      S.x = Math.max(0, S.stations[i].worldX - Math.min(600, Math.max(40, (arr - now) * 12)));
+      S.v = 0;
+      S.px = 4.0;
+      S.pz = 24;
+      S.yaw = 0.42;
+      S.pitch = -0.04;
+      _targetYaw = S.yaw; _targetPitch = S.pitch; _camInited = false;
+      S.score = 0;
+      S.perStation = [];
+      S.arrAnn = 0;
+      S.load = i ? Math.round((150 + 580 * Math.min(1, D.hourVol(S.t))) * Math.sin(Math.PI * i / S.stations.length)) : 60;
+      S.lastRiderLoad = -1;
+
+      A.auInit();
+      A.paCancel();
+      A.paWait(i, arr);
+      setMsg('Waiting at ' + S.stations[i].name + ' · Train arrives in ' + D.mins(arr - S.t), 5.0);
+    }
+
+    function skipPlatformWait() {
+      if (S.phase !== 'wait') return;
+      var q = S.sch[S.stationIdx];
+      var targetT = q.a - 7;
+      if (S.t < targetT) {
+        if (S.timePreset === 'live') {
+          S.timeOffset += (targetT - S.t);
+        }
+        S.t = targetT;
+        S.x = Math.max(0, S.stations[S.stationIdx].worldX - 85);
+        setMsg('Train arriving at Platform 1!', 3);
+      }
+    }
+
+    function boardStepIn() {
+      if (!doorsOpen()) {
+        setMsg('Wait for train doors to open!', 2);
+        return;
+      }
+      if (inTrain()) return;
+      var bestDz = train.doorZs[0], bd = 999;
+      for (var i = 0; i < train.doorZs.length; i++) {
+        var d = Math.abs(train.doorZs[i] - S.pz);
+        if (d < bd) { bd = d; bestDz = train.doorZs[i]; }
+      }
+      S.px = 0.2;
+      S.pz = bestDz;
+      S.yaw = 0; _targetYaw = 0;
+      setMsg('Boarded coach! Walk down the aisle or press [E] to sit.', 2.5);
+    }
+
+    function stepOffTrain() {
+      if (!doorsOpen()) {
+        setMsg('Wait for station stop & open doors to alight.', 2);
+        return;
+      }
+      if (!inTrain()) return;
+      S.px = 3.8;
+      S.sit = null;
+      setMsg('Stepped onto ' + currentTarget().name + ' platform.', 2.5);
+    }
+
+    function toggleSit() {
+      if (S.sit) {
+        S.px = S.sit.x > 0 ? 0.5 : -0.5;
+        S.sit = null;
+        return;
+      }
+      if (!inTrain()) {
+        setMsg('Board the train first to sit on a seat.', 2);
+        return;
+      }
+      var best = null, bd = 2.2;
+      for (var i = 0; i < train.seats.length; i++) {
+        var q = train.seats[i];
+        var d = Math.hypot(q.x - S.px, q.z - S.pz);
+        var occ = false;
+        for (var r = 0; r < riders.length; r++) {
+          if (riders[r].g.visible && riders[r].s === q) { occ = true; break; }
+        }
+        if (d < bd && !occ) { bd = d; best = q; }
+      }
+      if (best) {
+        S.sit = best;
+        S.px = best.x;
+        S.pz = best.z;
+        S.yaw = best.x > 0 ? -Math.PI / 2 : Math.PI / 2;
+        _targetYaw = S.yaw;
+      } else {
+        setMsg('Walk closer to an empty seat to sit.', 2);
+      }
+    }
+
+    function enterDwell(distToTarget) {
+      S.phase = 'dwell';
+      S.v = 0; S.a = 0; S.notch = 0;
+      var i = S.stationIdx, N = S.stations.length, last = i === N - 1;
+      var W_arr = S.stations.map(function(_, n) { return D.LINES[S.lineKey].w[S.dir > 0 ? n : N - 1 - n]; });
+      var rest = 0;
+      for (var r = i; r < N; r++) rest += W_arr[r];
+      rest = Math.max(1, rest);
+
+      S.dwellAge = 0;
+      S.dwellLeft = 12;
+      S.before = S.load;
+      S.shownOn = S.shownOff = 0;
+      S._dcb = 0;
+
+      var vol = D.hourVol(S.t);
+      var h = (S.t / 3600) % 24;
+      var bias = (h >= 7 && h < 11) ? (S.dir > 0 ? .45 : -.45) : (h >= 17 && h < 20) ? (S.dir > 0 ? -.35 : .35) : 0;
+
+      S.off = Math.round(S.load * (last ? 1 : Math.min(.95, Math.max(.08, i ? W_arr[i] / rest * (1 + bias * .5) : .1))));
+      var target = Math.round(975 * Math.min(1, vol) * (.55 + .45 * Math.min(1, (i ? W_arr[i] / rest : 1) * 2))) + Math.round(40 * vol * (bias > 0 ? 1 : -bias));
+      S.on = last ? 0 : Math.max(0, Math.min(975 - S.load + S.off, target + Math.round((Math.random() - .5) * target * .3)));
+
+      var fh = flowHour(S.t);
+      fh.i += S.on; fh.o += S.off;
+      FLOW.peak = Math.max(FLOW.peak, fh.i, fh.o);
+
+      if (!S.auto) {
+        var distAbs = Math.abs(distToTarget);
+        var base = Math.max(0, 100 - distAbs * 4.5);
+        var bonus = (S.firstTry && !S.overshotOnce && distAbs <= 2.5) ? 20 : (distAbs <= 6 ? 10 : 0);
+        var pts = Math.round(base + bonus);
+        S.score += pts;
+        S.perStation.push({ name: currentTarget().name, pts: pts, dist: distAbs.toFixed(1) });
+        setMsg('Stopped at ' + currentTarget().name + ' (' + distAbs.toFixed(1) + 'm off · +' + pts + ' pts)', 4.5);
+      } else {
+        setMsg('Doors open at ' + currentTarget().name, 4.0);
+      }
+
+      A.auDoors();
+      A.paArrive(S.stationIdx);
+    }
+
+    function finishStationDwell() {
+      S.load = Math.max(0, S.before - S.off + S.on);
+      if (S.stationIdx >= S.stations.length - 1) {
+        S.phase = 'finished';
+        A.paTerminate();
+        if (!S.auto && S.perStation.length > 0 && G.PM_UI && G.PM_UI.showEndOverlay) {
+          G.PM_UI.showEndOverlay();
+        } else {
+          setMsg('Terminus reached at ' + currentTarget().name + '. Open Metro to start another ride.', 6);
+        }
+        return;
+      }
+      S.stationIdx++;
+      S.firstTry = true;
+      S.overshotOnce = false;
+      S.phase = 'running';
+      // Sync schedule smoothly from current clock
+      if (!S.auto && S.sch && S.sch[S.stationIdx - 1]) {
+        S.sch[S.stationIdx - 1].d = S.t;
+      }
+      setMsg('Departing for ' + currentTarget().name, 2.4);
+      A.paNext(S.stationIdx, false);
+    }
+
+    function departEarly() {
+      if (S.phase === 'dwell') {
+        S.dwellLeft = Math.min(S.dwellLeft, 1.5);
+      }
+    }
+
+    // Master Controller & Driving Inputs
+    var keys = {};
+    var holdPower = false, holdBrake = false;
+
+    function setPowerHold(on) {
+      holdPower = on;
+      if (on && S.auto) {
+        S.auto = false;
+        setMsg('Manual Motorman Control active', 1.8);
+      }
+      if (on && S.phase === 'dwell' && S.dwellAge > 1.2) {
+        departEarly();
+      }
+    }
+
+    function setBrakeHold(on) {
+      holdBrake = on;
+      if (on && S.auto) {
+        S.auto = false;
+        setMsg('Manual Motorman Control active', 1.8);
+      }
+    }
+
+    function stepNotch(delta) {
+      if (S.auto) {
+        S.auto = false;
+        setMsg('Manual Motorman Control active', 1.8);
+      }
+      S.notch = Math.max(-4, Math.min(4, S.notch + delta));
+    }
+
+    function cycleCamera() {
+      var order = ['cab', 'outside', 'walk'];
+      var next = order[(order.indexOf(S.camMode) + 1) % order.length];
+      setCamMode(next);
+    }
+
+    function setCamMode(m) {
+      S.camMode = m;
+      _camInited = false;
+      if (m === 'cab' || m === 'outside') {
+        S.sit = null;
+        S.phone = false;
+        if (m === 'cab') {
+          S.px = 0; S.pz = 1.4;
+        }
+      } else if (m === 'walk') {
+        if (!inTrain() && S.phase === 'running') {
+          S.px = 0; S.pz = 35.6; S.yaw = 0; _targetYaw = 0;
+        } else if (S.pz < 3.0) {
+          S.pz = 5.5;
+        }
+        if (!S.auto && S.phase === 'running' && S.v > 1) {
+          S.auto = true;
+          setMsg('ATO Autopilot engaged while walking coaches', 2.5);
+        }
+      }
+    }
+
+    // Physics Step
+    var ACCEL_NOTCH = [0, 0.45, 0.80, 1.15, 1.40];
+    var BRAKE_NOTCH = [0, 0.70, 1.35, 2.00, 3.20];
+
+    function stepSimulation(dt) {
+      if (S.msgTimer > 0) {
+        S.msgTimer -= dt;
+        if (S.msgTimer <= 0) S.msg = '';
+      }
+      if (S.phase === 'intro' || S.phase === 'finished') return;
+
+      var simDt = dt * S.warp;
+      if (S.timePreset === 'live') {
+        S.t = ((realSec() + S.timeOffset) % 86400 + 86400) % 86400;
+        if (S.warp > 1) {
+          S.timeOffset += dt * (S.warp - 1);
+          S.t = ((realSec() + S.timeOffset) % 86400 + 86400) % 86400;
+        }
+      } else {
+        S.t = (S.t + simDt) % 86400;
+      }
+
+      // Oncoming AI sister train moves in opposite direction along track x = -4.4
+      var maxWorldX = S.stations[S.stations.length - 1].worldX;
+      S.oncomingX -= 13.5 * simDt;
+      if (S.oncomingX < -120) S.oncomingX = maxWorldX + 120;
+      train.oncoming.position.z = -S.oncomingX;
+
+      // Passby audio when oncoming train rushes past player
+      if (Math.abs(S.oncomingX - S.x) < 28 && Math.abs(S.v) + 13.5 > 8 && !S._passSound) {
+        S._passSound = true;
+        A.auPassby();
+      } else if (Math.abs(S.oncomingX - S.x) > 90) {
+        S._passSound = false;
+      }
+
+      if (S.phase === 'wait') {
+        var qi = S.stationIdx, q = S.sch[qi];
+        var stX = S.stations[qi].worldX;
+        var rem = q.a - S.t;
+        if (!S.arrAnn && rem < 12 && rem > 0) {
+          S.arrAnn = 1;
+          A.paArriving();
+        }
+        if (rem <= 0) {
+          S.x = stX;
+          S.v = 0;
+          enterDwell(0);
+          return;
+        }
+        // Smooth deceleration from 22 m/s into station platform!
+        var approachDist = Math.min(600, Math.pow(rem, 1.35) * 4.5);
+        S.x = Math.max(0, stX - approachDist);
+        S.v = Math.min(22, Math.max(0, rem * 1.4));
+        if (approachDist < 38 && !S._wsh) {
+          S._wsh = 1; A.auPassby(); A.auScreech();
+        }
+        return;
+      }
+
+      if (S.phase === 'running' && S.auto) {
+        // Smooth ATO cruise + precision braking into next station
+        var tgt = currentTarget();
+        var dist = tgt.worldX - S.x;
+        var maxV = Math.min(D.LINES[S.lineKey].v * 1.55, 22.2);
+        var desiredV = dist > 260 ? maxV : dist > 100 ? 13.5 : Math.max(0.8, Math.sqrt(Math.max(0, dist) * 1.6));
+        if (dist <= 0.6) {
+          S.x = tgt.worldX;
+          S.v = 0;
+          enterDwell(0);
+          return;
+        }
+        var diff = desiredV - S.v;
+        var acc = Math.max(-1.8, Math.min(1.25, diff * 1.1));
+        S.notch = acc > 0.8 ? 3 : acc > 0.2 ? 2 : acc < -1.0 ? -3 : acc < -0.2 ? -1 : 0;
+        S.v = Math.max(0, Math.min(22.5, S.v + acc * simDt));
+        S.x += S.v * simDt;
+        if (dist < 110 && S.v < 6.5 && !S._scA) { S._scA = 1; A.auScreech(); }
+        if (dist > 180) S._scA = 0;
+      } else if (S.phase === 'running') {
+        // Manual Motorman Physics (substepped cleanly when warp > 1)
+        var sub = Math.min(6, Math.max(1, Math.ceil(simDt / 0.04)));
+        var subDt = simDt / sub;
+        for (var k = 0; k < sub; k++) {
+          S.elapsed += subDt;
+          var target = currentTarget();
+          var distToTarget = target.worldX - S.x;
+          var overNow = S.x > target.worldX + 18;
+
+          // Hold buttons override notch smoothly; releasing resets hold notch cleanly if using holds
+          var activeNotch = S.notch;
+          if (holdBrake) activeNotch = -3;
+          else if (holdPower) activeNotch = 4;
+
+          // ATC Overspeed protection
+          var limMps = getSpeedLimit() / 3.6;
+          var atcBrake = S.v > limMps + 1.5;
+          if (atcBrake && activeNotch >= 0) activeNotch = -2;
+
+          var cmd = 0;
+          if (activeNotch > 0) {
+            cmd = ACCEL_NOTCH[activeNotch] * Math.min(1, 12 / Math.max(12, S.v));
+          } else if (activeNotch < 0) {
+            cmd = -BRAKE_NOTCH[-activeNotch];
+          }
+
+          S.a = (S.a || 0) + Math.max(-3.0 * subDt, Math.min(3.0 * subDt, cmd - (S.a || 0)));
+          var drag = S.v ? Math.sign(S.v) * (0.025 + 0.00045 * S.v * S.v) : 0;
+          var nv = S.v + (S.a - drag) * subDt;
+          if (!overNow && nv < 0) nv = 0;
+          S.v = Math.max(-3.0, Math.min(22.5, nv));
+          S.x += S.v * subDt;
+
+          if ((activeNotch < 0 || holdBrake) && S.v > 7 && !S._scM) { S._scM = 1; A.auScreech(); }
+          if (activeNotch >= 0 || S.v < 2) S._scM = 0;
+
+          if (overNow && !S.overshotOnce) {
+            S.overshotOnce = true;
+            S.firstTry = false;
+            setMsg('Overshot platform! Hold BRAKE / S to reverse back into STOP zone.', 3.2);
+          }
+
+          if (overNow && S.v === 0 && (holdBrake || S.notch < 0)) {
+            S.v = -2.6;
+          }
+
+          var inZone = Math.abs(target.worldX - S.x) <= 18;
+          if (Math.abs(S.v) < 0.22 && !holdPower && activeNotch <= 0) {
+            if (inZone) {
+              S.v = 0; S.a = 0;
+              enterDwell(target.worldX - S.x);
+              break;
+            }
+          }
+        }
+      } else if (S.phase === 'dwell') {
+        S.dwellAge += simDt;
+        S.dwellLeft = Math.max(0, 12 - S.dwellAge);
+        if (S.dwellLeft < 4.5 && !S._dcb) {
+          S._dcb = 1; A.auBeeps(4); A.auDoors();
+        }
+        S.shownOff = Math.round(S.off * Math.max(0, Math.min(1, (S.dwellAge - 0.8) / 4.2)));
+        S.shownOn = Math.round(S.on * Math.max(0, Math.min(1, (S.dwellAge - 3.0) / 5.5)));
+        S.load = Math.max(0, S.before - S.shownOff + S.shownOn);
+        if (S.dwellLeft <= 0) {
+          finishStationDwell();
+        }
+      }
+
+      // Rail joint clack synced to distance travelled (~every 18m)
+      S._jointDist += Math.abs(S.v) * simDt;
+      if (S._jointDist >= 18) {
+        S._jointDist %= 18;
+        if (Math.abs(S.v) > 2.5) A.auJointClack(inTrain() || S.camMode === 'cab');
+      }
+    }
+
+    // Player movement & Butter-Smooth Camera Update
+    function updateCameraAndPlayer(dt) {
+      var vx = S.phase === 'wait' ? S.stations[S.stationIdx].worldX : S.x;
+      var sm = 1 - Math.exp(-15 * dt);
+      var camSm = 1 - Math.exp(-18 * dt);
+
+      S.yaw += (_targetYaw - S.yaw) * sm;
+      S.pitch += (_targetPitch - S.pitch) * sm;
+      S.orbitYaw += (_targetOrbitYaw - S.orbitYaw) * sm;
+      S.orbitPitch += (_targetOrbitPitch - S.orbitPitch) * sm;
+      S.orbitDist += (_targetOrbitDist - S.orbitDist) * sm;
+
+      if (S.camMode === 'walk') {
+        var fwd = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
+        var strafe = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+        var moving = 0;
+
+        if ((fwd || strafe) && !S.sit) {
+          moving = 1;
+          var speed = 2.6;
+          var moveX = (-Math.sin(S.yaw) * fwd + Math.cos(S.yaw) * strafe);
+          var moveZ = (-Math.cos(S.yaw) * fwd - Math.sin(S.yaw) * strafe);
+          var mLen = Math.hypot(moveX, moveZ) || 1;
+          var nx = S.px + (moveX / mLen) * speed * dt;
+          var nz = S.pz + (moveZ / mLen) * speed * dt;
+
+          var atDoor = false;
+          if (doorsOpen()) {
+            for (var i = 0; i < train.doorZs.length; i++) {
+              if (Math.abs(train.doorZs[i] - nz) < 0.78) { atDoor = true; break; }
+            }
+          }
+
+          if (inTrain()) {
+            nz = Math.max(2.6, Math.min(68.4, nz));
+            if (nx > 1.10 && !atDoor) nx = 1.10;
+            nx = Math.max(-1.10, nx);
+            if ((nz > 23.7 && nz < 24.9) || (nz > 46.3 && nz < 47.5)) {
+              nx = Math.max(-0.75, Math.min(0.75, nx));
+            }
+          } else {
+            nz = Math.max(-12, Math.min(76, nz));
+            nx = Math.min(5.95, nx);
+            if (nx < 1.88 && !atDoor) nx = 1.88;
+          }
+
+          if (!inTrain() && nx <= 1.48) setMsg('Stepped on board!', 2);
+          else if (inTrain() && nx > 1.48) setMsg('Stepped onto platform.', 2);
+          S.px = nx; S.pz = nz;
+        }
+
+        var inside = inTrain();
+        var standY = inside ? 1.00 : 0.915;
+        me.position.set(S.px, S.sit ? NPC.seatYFor(me) : standY, -vx + S.pz);
+        if (S.sit) {
+          me.rotation.y = S.sit.x > 0 ? -Math.PI / 2 : Math.PI / 2;
+          NPC.pose(me, true, S.phone);
+        } else {
+          me.rotation.y = S.yaw + Math.PI;
+          if (moving) NPC.walkPose(me, performance.now() / 1000);
+          else NPC.pose(me, false, S.phone);
+        }
+        mobileMesh.visible = S.phone;
+        me.visible = !S.fp;
+
+        var dx = -Math.sin(S.yaw) * Math.cos(S.pitch);
+        var dy = Math.sin(S.pitch);
+        var dz = -Math.cos(S.yaw) * Math.cos(S.pitch);
+        var eyeY = me.position.y + 1.63;
+
+        if (S.fp) {
+          _camTargetPos.set(S.px, eyeY, -vx + S.pz);
+          _camTargetLook.set(S.px + dx * 6, eyeY + dy * 6, -vx + S.pz + dz * 6);
+        } else {
+          var dist = inside ? 1.85 : 2.95;
+          var cx = S.px - dx * dist;
+          var cz = S.pz - dz * dist;
+          if (inside) {
+            cx = Math.max(-1.05, Math.min(1.05, cx));
+            cz = Math.max(2.6, Math.min(68.2, cz));
+          } else {
+            cx = Math.max(-10.2, Math.min(6.1, cx));
+            cz = Math.max(-15.0, Math.min(78.0, cz));
+          }
+          _camTargetPos.set(cx, eyeY + (inside ? 0.32 : 0.72), -vx + cz);
+          _camTargetLook.set(S.px + dx * 2, eyeY + dy * 2 - 0.08, -vx + S.pz + dz * 2);
+        }
+      } else if (S.camMode === 'cab') {
+        me.visible = false;
+        var sway = Math.sin(S.x * 0.85) * Math.min(1, Math.abs(S.v) / 16) * 0.007;
+        _camTargetPos.set(sway, 2.42, -vx + 1.32);
+        _camTargetLook.set(sway * 1.4, 1.05, -vx - 38);
+      } else {
+        me.visible = false;
+        var targetZ = -vx + 22;
+        var r = S.orbitDist;
+        var ox = Math.sin(S.orbitYaw) * Math.cos(S.orbitPitch) * r;
+        var oy = Math.sin(S.orbitPitch) * r + 2.5;
+        var oz = Math.cos(S.orbitYaw) * Math.cos(S.orbitPitch) * r;
+        _camTargetPos.set(ox, Math.max(0.5, oy), targetZ + oz);
+        _camTargetLook.set(0, 2.1, targetZ - 6);
+      }
+
+      if (!_camInited || S.camMode === 'cab') {
+        E.cam.position.copy(_camTargetPos);
+        _camCurLook.copy(_camTargetLook);
+        _camInited = true;
+      } else {
+        E.cam.position.lerp(_camTargetPos, camSm);
+        _camCurLook.lerp(_camTargetLook, camSm);
+      }
+      E.cam.lookAt(_camCurLook);
+
+      var curHr = Math.floor(S.t / 3600);
+      if (Math.abs(S.load - S.lastRiderLoad) >= 12 || curHr !== S.lastRiderHour || S.sit !== S._lastSit) {
+        S.lastRiderLoad = S.load;
+        S.lastRiderHour = curHr;
+        S._lastSit = S.sit;
+        NPC.refreshRiderVisibility(riders, S.load, S.t, S.sit);
+      }
+    }
+
+    // Pointer Drag & Wheel Camera Controls (feeds smooth damping targets!)
+    var dragState = null;
+    var canvas = E.R.domElement;
+    canvas.addEventListener('pointerdown', function(e) {
+      dragState = { x: e.clientX, y: e.clientY };
+      if (canvas.setPointerCapture) {
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+    });
+    window.addEventListener('pointerup', function() { dragState = null; });
+    canvas.addEventListener('pointermove', function(e) {
+      if (!dragState) return;
+      var dx = e.clientX - dragState.x;
+      var dy = e.clientY - dragState.y;
+      dragState.x = e.clientX;
+      dragState.y = e.clientY;
+      if (S.camMode === 'walk') {
+        _targetYaw += dx * 0.0055;
+        _targetPitch = Math.max(-0.65, Math.min(0.65, _targetPitch - dy * 0.0045));
+      } else if (S.camMode === 'outside') {
+        _targetOrbitYaw -= dx * 0.0065;
+        _targetOrbitPitch = Math.max(0.04, Math.min(1.15, _targetOrbitPitch + dy * 0.005));
+      }
+    });
+    canvas.addEventListener('wheel', function(e) {
+      if (S.camMode === 'outside') {
+        e.preventDefault();
+        _targetOrbitDist = Math.max(8, Math.min(54, _targetOrbitDist + e.deltaY * 0.025));
+      }
+    }, { passive: false });
+
+    // Keyboard Controls
+    var KM = {
+      ArrowUp: 'up', w: 'up', W: 'up',
+      ArrowDown: 'down', s: 'down', S: 'down',
+      ArrowLeft: 'left', a: 'left', A: 'left',
+      ArrowRight: 'right', d: 'right', D: 'right'
+    };
+    window.addEventListener('keydown', function(e) {
+      if (S.phase === 'intro') return;
+      if (S.camMode === 'walk') {
+        if (KM[e.key]) { keys[KM[e.key]] = 1; e.preventDefault(); }
+        if (e.key === 'e' || e.key === 'E' || e.key === 'f' || e.key === 'F') toggleSit();
+        if (e.key === 'p' || e.key === 'P') S.phone = !S.phone;
+      } else {
+        if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { setPowerHold(true); e.preventDefault(); }
+        if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S' || e.key === ' ') { setBrakeHold(true); e.preventDefault(); }
+        if (!e.repeat) {
+          if (e.key === 'q' || e.key === 'Q') stepNotch(-1);
+          if (e.key === 'e' || e.key === 'E') stepNotch(1);
+          if (e.key === 'r' || e.key === 'R') departEarly();
+        }
+      }
+      if (!e.repeat) {
+        if (e.key === 'c' || e.key === 'C') cycleCamera();
+        if (e.key === 'h' || e.key === 'H') { A.auHorn(); setMsg('Horn sounded', 1.2); }
+        if (e.key === 'v' || e.key === 'V') S.wipersOn = !S.wipersOn;
+      }
+    });
+    window.addEventListener('keyup', function(e) {
+      if (KM[e.key]) keys[KM[e.key]] = 0;
+      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') setPowerHold(false);
+      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S' || e.key === ' ') setBrakeHold(false);
+    });
+
+    // Main Render Loop (Single RAF, smoothed delta time, precompiled shaders!)
+    var lastT = performance.now();
+    var fpsFrames = 0, fpsLast = lastT, fpsValue = 60;
+    var lastAudioSec = 0;
+
+    function loop(now) {
+      var rawDt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
+      var dt = rawDt;
+      lastT = now;
+
+      fpsFrames++;
+      if (now - fpsLast >= 500) {
+        fpsValue = Math.round((fpsFrames * 1000) / (now - fpsLast));
+        fpsFrames = 0;
+        fpsLast = now;
+      }
+
+      if (S.phase === 'intro') {
+        S.t = realSec();
+        S.x = (S.x + 11 * dt) % 1400;
+        S.v = 11;
+        _targetOrbitYaw = 0.72 + Math.sin(now * 0.00025) * 0.25;
+        S.camMode = 'outside';
+      } else {
+        stepSimulation(dt);
+      }
+
+      updateCameraAndPlayer(dt);
+
+      var vx = S.phase === 'wait' ? S.stations[S.stationIdx].worldX : S.x;
+      var isPurple = S.lineKey === 'purple';
+      var endUp = isPurple ? (S.dir > 0 ? S.stations[7].worldX + 1500 : S.stations[S.stations.length - 1].worldX - (S.stations[7].worldX + 1500)) : 999999;
+      var under = isPurple && (S.dir > 0 ? vx > endUp : vx < endUp);
+
+      var skyRes = E.updateSky(S.t, under, E.cam.position);
+      E.updateSunAnchor(-vx + 20);
+
+      var dw = S.phase === 'dwell';
+      var openAmt = dw ? Math.max(0, Math.min(1, S.dwellAge, S.dwellLeft - 0.8)) : 0;
+      var activeNotch = holdBrake ? -3 : holdPower ? 4 : S.notch;
+      var notchLabel = activeNotch === 0 ? 'N' : activeNotch > 0 ? ('P' + activeNotch) : (activeNotch === -4 ? 'EB' : ('B' + (-activeNotch)));
+      var target = currentTarget();
+      var q = S.sch && S.sch[Math.min(S.stationIdx, S.stations.length - 1)];
+      var subText = dw
+        ? ('DEPARTS ' + (q ? D.hms(q.d).slice(0, 5) : '--:--') + ' · DOORS OPEN ' + (S.dir > 0 ? 'RIGHT' : 'LEFT'))
+        : (q ? ('ARRIVES ' + D.hms(q.a).slice(0, 5) + ' · ' + (q.a - S.t < 45 ? 'ARRIVING' : 'IN ' + Math.ceil((q.a - S.t) / 60) + ' MIN')) : 'PLEASE STAND CLEAR');
+
+      train.updateVisuals({
+        x: S.x,
+        v: S.v,
+        openAmt: openAmt,
+        notchVal: activeNotch,
+        notchLabel: notchLabel,
+        wipersOn: S.wipersOn,
+        busyPA: A.ANN.busy > 0,
+        inside: S.camMode === 'walk' && inTrain(),
+        inCab: S.camMode === 'cab',
+        nightAmt: skyRes.nightAmt,
+        under: under,
+        lineLabel: D.LINES[S.lineKey].label.toUpperCase(),
+        edge: D.LINES[S.lineKey].edge,
+        stations: S.stations,
+        stationIdx: S.stationIdx,
+        station: target.name.toUpperCase(),
+        status: dw ? 'NOW ARRIVING AT' : 'NEXT STATION',
+        sub: subText,
+        clock: D.hms(S.t).slice(0, 5),
+        limit: getSpeedLimit(),
+        dist: target.worldX - S.x,
+        sig: getSignalAspect(),
+        doorsLabel: openAmt > 0.1 ? 'OPEN' : 'CLOSED'
+      });
+
+      world.updateWorld({
+        vx: vx,
+        x: S.x,
+        lineKey: S.lineKey,
+        dir: S.dir,
+        stations: S.stations,
+        stationIdx: S.stationIdx,
+        phase: S.phase,
+        nowSec: S.t,
+        nightAmt: skyRes.nightAmt,
+        under: under,
+        openAmt: openAmt,
+        maxCrowd: E.getPreset().maxCrowd,
+        oncomingX: S.oncomingX
+      });
+
+      walkerGroup.position.z = -S.x;
+      walkerGroup.visible = dw && openAmt > 0.4;
+      if (walkerGroup.visible) {
+        var el = S.dwellAge;
+        for (var wi = 0; wi < walkers.length; wi++) {
+          var w = walkers[wi];
+          var wt = (el - 1.0 - (w.out ? 0 : 2.8) - (w.idx % 3) * 0.4) / 3.2;
+          var cnt = w.out ? S.off : S.on;
+          w.g.visible = (wi % 18 < Math.ceil(cnt / 8)) && wt > 0 && wt < 1;
+          if (w.g.visible) {
+            var wx = w.out ? (1.42 + wt * 2.8) : (4.22 - wt * 2.8);
+            var wy = wx < 1.56 ? 1.00 : 0.915;
+            w.g.position.set(wx, wy, w.z);
+            w.g.rotation.y = (w.out ? 1 : -1) * Math.PI / 2;
+            NPC.walkPose(w.g, el + wi * 0.3);
+          }
+        }
+      }
+
+      var activePlatPpl = world.stationPool[0].g.visible ? world.stationPool[0].people : null;
+      NPC.tickCrowd(riders, activePlatPpl, S.t, S.lineKey, S.phase !== 'intro', E.cam.position);
+
+      if (S.phase !== 'intro' && now - lastAudioSec > 66) {
+        lastAudioSec = now;
+        var insidP = S.camMode === 'cab' || (S.camMode === 'walk' && inTrain());
+        var rv2 = Math.abs(S.v) / 22;
+        var appr = 0, mur = 0;
+        if (S.phase === 'wait') {
+          var dAP = target.worldX - S.x;
+          appr = Math.max(0, 1 - dAP / 350);
+          mur = 1;
+        } else if (S.phase === 'dwell') {
+          mur = 1;
+        }
+        if (insidP) { mur = 0.25; appr = 0; }
+        A.auEnv({
+          rumble: insidP ? rv2 * 1.0 : (S.phase === 'wait' ? appr * 1.1 : rv2 * 0.6),
+          murmur: mur,
+          f: under ? 80 : (105 + rv2 * 170),
+          speed: Math.abs(S.v),
+          effort: Math.min(1, Math.abs(activeNotch) / 3 + (S.auto && S.v > 0.5 ? 0.35 : 0)),
+          inside: insidP
+        });
+      }
+
+      E.R.render(E.scene, E.cam);
+
+      if (G.PM_UI && G.PM_UI.syncHUD) {
+        G.PM_UI.syncHUD({
+          S: S,
+          fps: fpsValue,
+          notchLabel: notchLabel,
+          activeNotch: activeNotch,
+          limit: getSpeedLimit(),
+          sig: getSignalAspect(),
+          inTrain: inTrain(),
+          doorsOpen: doorsOpen(),
+          holdPower: holdPower,
+          holdBrake: holdBrake
+        });
+      }
+
+      requestAnimationFrame(loop);
+    }
+
+    applyLine('purple', 1);
+    E.precompileShaders();
+    requestAnimationFrame(loop);
+
+    return {
+      S: S,
+      FLOW: FLOW,
+      keys: keys,
+      applyLine: applyLine,
+      startDrive: startDrive,
+      rideLiveTrain: rideLiveTrain,
+      waitAtStation: waitAtStation,
+      skipPlatformWait: skipPlatformWait,
+      boardStepIn: boardStepIn,
+      stepOffTrain: stepOffTrain,
+      toggleSit: toggleSit,
+      departEarly: departEarly,
+      setPowerHold: setPowerHold,
+      setBrakeHold: setBrakeHold,
+      stepNotch: stepNotch,
+      cycleCamera: cycleCamera,
+      setCamMode: setCamMode,
+      setAvatar: setAvatar,
+      setTimePreset: setTimePreset,
+      getSimSec: getSimSec,
+      inTrain: inTrain,
+      doorsOpen: doorsOpen
+    };
+  }
+
+  G.PM_GAME = { initGame: initGame };
+})(window);
