@@ -74,7 +74,11 @@
       fp: false, // first-person inside walk
       wipersOn: false,
       px: 0,
+      py: 0.915,
       pz: 14,
+      zone: 'platform', // platform | train | concourse | street | restaurant | grocery | office | apartment
+      weather: 'clear', // clear | rain
+      playerName: 'Rider',
       yaw: 0,
       pitch: -0.05,
       sit: null,
@@ -90,6 +94,7 @@
       _scM: 0,
       _wsh: 0,
       _jointDist: 0,
+      _playerSpeed: 0,
       lastRiderLoad: -1,
       lastRiderHour: -1,
       oncomingX: 5000,
@@ -163,8 +168,149 @@
       NPC.pose(me, !!S.sit, S.phone);
     }
 
-    function inTrain() { return S.px <= 1.48; }
+    function inTrain() { return S.zone === 'train' || (S.zone === 'platform' && S.px <= 1.48); }
     function doorsOpen() { return S.phase === 'dwell' && S.dwellAge > 0.6 && S.dwellLeft > 0.8; }
+
+    function captureSnapshot() {
+      try {
+        E.R.render(E.scene, E.cam);
+        return E.R.domElement.toDataURL('image/jpeg', 0.62);
+      } catch (_) {
+        return '';
+      }
+    }
+
+    // Autonomous Virtual Human NPCs (PCMC platform + ground street/shops)
+    var worldNPCs = G.PM_NPC_AI ? G.PM_NPC_AI.createWorldNPCs(E.scene) : [];
+
+    // WebSocket Multiplayer Client (optional — connects to server/server.js at 30 Hz, graceful offline fallback)
+    var net = G.PM_NET ? G.PM_NET.createNetClient({
+      onWelcome: function(msg) {
+        if (msg.weather) S.weather = msg.weather;
+        if (msg.spawn) {
+          S.px = msg.spawn.x;
+          S.py = msg.spawn.y;
+          S.pz = msg.spawn.z;
+          S.yaw = msg.spawn.yaw || 0.42;
+          _targetYaw = S.yaw;
+          S.zone = msg.spawn.zone || 'platform';
+        }
+        setMsg('Connected to room ' + msg.room + ' (' + msg.color + ')', 3.0);
+      },
+      onReconcile: function(p, forced) {
+        if (forced) {
+          S.px = p.x; S.py = p.y; S.pz = p.z;
+          S.yaw = p.yaw || 0.42; _targetYaw = S.yaw;
+          S.zone = p.zone || 'platform';
+          S.sit = null;
+          _camInited = false;
+          setMsg('Respawned at PCMC Platform 1', 2.4);
+          return;
+        }
+        // Gentle anti-cheat drift reconciliation only if server diverges > 2.8m
+        var drift = Math.hypot(p.x - S.px, p.z - S.pz);
+        if (drift > 2.8 && p.zone === S.zone) {
+          S.px += (p.x - S.px) * 0.35;
+          S.pz += (p.z - S.pz) * 0.35;
+        }
+      },
+      onNpcs: function(arr) {
+        if (G.PM_NPC_AI && worldNPCs.length) G.PM_NPC_AI.applyNetState(worldNPCs, arr);
+      },
+      onWeather: function(w) {
+        if (w === 'rain' || w === 'clear') S.weather = w;
+      },
+      onLocalRespawn: function() {
+        localRespawn();
+      }
+    }) : null;
+
+    function localRespawn() {
+      S.phase = 'wait';
+      S.auto = true;
+      S.stationIdx = 0;
+      S.x = 0;
+      S.v = 0;
+      S.zone = 'platform';
+      S.px = 4.0;
+      S.py = 0.915;
+      S.pz = 24.0;
+      S.yaw = 0.42;
+      _targetYaw = S.yaw;
+      _targetPitch = -0.04;
+      S.sit = null;
+      S.camMode = 'walk';
+      _camInited = false;
+      setMsg('Respawned at PCMC Platform 1', 2.4);
+    }
+
+    function respawn() {
+      if (net && net.connected) net.respawn();
+      else localRespawn();
+    }
+
+    function teleportZone(zone) {
+      var z = zone || 'platform';
+      S.sit = null;
+      S.camMode = 'walk';
+      S.phase = 'wait';
+      S.auto = true;
+      S.stationIdx = 0;
+      S.x = 0;
+      S.v = 0;
+      _camInited = false;
+      if (z === 'platform') {
+        S.zone = 'platform';
+        S.px = 4.0; S.py = 0.915; S.pz = 24.0; S.yaw = 0.42;
+        setMsg('At PCMC Platform 1', 2.2);
+      } else if (z === 'concourse' && world.pcmc && world.pcmc.concourseSpawn) {
+        var cs = world.pcmc.concourseSpawn;
+        S.zone = 'concourse';
+        S.px = cs.x; S.py = cs.y; S.pz = cs.z; S.yaw = Math.PI;
+        setMsg('PCMC Concourse · Walk through AFC fare gates!', 3.0);
+      } else if (z === 'street' && world.pcmc && world.pcmc.streetSpawn) {
+        var ss = world.pcmc.streetSpawn;
+        S.zone = 'street';
+        S.px = ss.x; S.py = ss.y; S.pz = ss.z; S.yaw = -Math.PI / 2;
+        setMsg('Pimpri-Chinchwad Street · Slow ~5 mph traffic & shops', 3.0);
+      } else if (world.pcmc && world.pcmc.interiors && world.pcmc.interiors[z]) {
+        var inter = world.pcmc.interiors[z];
+        S.zone = z;
+        S.px = inter.x; S.py = inter.y + 0.12; S.pz = inter.z; S.yaw = 0;
+        setMsg('Entered ' + inter.label, 2.8);
+      } else {
+        S.zone = 'platform';
+        S.px = 4.0; S.py = 0.915; S.pz = 24.0; S.yaw = 0.42;
+      }
+      _targetYaw = S.yaw;
+      _targetPitch = -0.04;
+      if (net && net.connected) {
+        net.sendInput({ x: S.px, y: S.py, z: S.pz, yaw: S.yaw, pitch: S.pitch, zone: S.zone, anim: 'idle', sit: false, phone: S.phone, dt: 0.05 });
+      }
+    }
+
+    function toggleWeather() {
+      var next = S.weather === 'rain' ? 'clear' : 'rain';
+      S.weather = next;
+      if (net && net.connected) net.send({ type: 'weather_toggle', weather: next });
+      setMsg(next === 'rain' ? 'Pune Monsoon Rain started!' : 'Weather cleared to sunny sky.', 2.5);
+    }
+
+    function greetNPC() {
+      if (!G.PM_NPC_AI || !worldNPCs.length) return;
+      var found = G.PM_NPC_AI.greetNearest(worldNPCs, S.px, S.py, S.pz, E.cam.position, function(ev) {
+        if (net && net.connected) net.send({ type: 'npc_event', npcId: ev.npcId, event: ev.event, mood: ev.mood });
+      });
+      if (!found) setMsg('Walk closer to a commuter or shopkeeper to greet [G].', 2.2);
+    }
+
+    var puneos = null;
+    function togglePuneOS(forceState) {
+      if (!puneos) return;
+      var next = typeof forceState === 'boolean' ? forceState : !puneos.isOpen();
+      S.phone = next;
+      puneos.setOpen(next);
+    }
 
     function currentTarget() {
       return S.stations[Math.min(S.stationIdx, S.stations.length - 1)];
@@ -224,7 +370,9 @@
       S.overshotOnce = false;
       S.elapsed = 0;
       S.px = 0;
+      S.py = 1.00;
       S.pz = 14;
+      S.zone = 'train';
       S.yaw = 0; _targetYaw = 0; _targetPitch = -0.04; _camInited = false;
       S.t = S.timePreset === 'live' ? realSec() : (PRESET_HOURS[S.timePreset] || 11.2) * 3600;
       plan(S.t - 15);
@@ -256,7 +404,9 @@
       S.a = 0;
       S.notch = tr.at ? 0 : 2;
       S.px = 0;
+      S.py = 1.00;
       S.pz = 35.6;
+      S.zone = 'train';
       S.yaw = 0; _targetYaw = 0; _targetPitch = -0.04; _camInited = false;
       S.score = 0;
       S.perStation = [];
@@ -294,7 +444,9 @@
       S.x = Math.max(0, S.stations[i].worldX - Math.min(600, Math.max(40, (arr - now) * 12)));
       S.v = 0;
       S.px = 4.0;
+      S.py = 0.915;
       S.pz = 24;
+      S.zone = 'platform';
       S.yaw = 0.42;
       S.pitch = -0.04;
       _targetYaw = S.yaw; _targetPitch = S.pitch; _camInited = false;
@@ -499,13 +651,15 @@
       if (m === 'cab' || m === 'outside') {
         S.sit = null;
         S.phone = false;
+        if (puneos && puneos.isOpen()) puneos.setOpen(false);
+        if (S.zone !== 'platform' && S.zone !== 'train') S.zone = 'train';
         if (m === 'cab') {
-          S.px = 0; S.pz = 1.4;
+          S.px = 0; S.py = 1.00; S.pz = 1.4; S.zone = 'train';
         }
       } else if (m === 'walk') {
         if (!inTrain() && S.phase === 'running') {
-          S.px = 0; S.pz = 35.6; S.yaw = 0; _targetYaw = 0;
-        } else if (S.pz < 3.0) {
+          S.px = 0; S.py = 1.00; S.pz = 35.6; S.zone = 'train'; S.yaw = 0; _targetYaw = 0;
+        } else if (S.pz < 3.0 && S.zone === 'train') {
           S.pz = 5.5;
         }
         if (!S.auto && S.phase === 'running' && S.v > 1) {
@@ -689,43 +843,64 @@
         var strafe = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
         var moving = 0;
 
+        var isCityZone = S.zone !== 'platform' && S.zone !== 'train';
+        var zInter = (world.pcmc && world.pcmc.interiors && world.pcmc.interiors[S.zone]) || null;
+
         if ((fwd || strafe) && !S.sit) {
           moving = 1;
-          var speed = 2.6;
+          var speed = isCityZone ? 3.4 : 2.6;
+          S._playerSpeed = speed;
           var moveX = (-Math.sin(S.yaw) * fwd + Math.cos(S.yaw) * strafe);
           var moveZ = (-Math.cos(S.yaw) * fwd - Math.sin(S.yaw) * strafe);
           var mLen = Math.hypot(moveX, moveZ) || 1;
           var nx = S.px + (moveX / mLen) * speed * dt;
           var nz = S.pz + (moveZ / mLen) * speed * dt;
 
-          var atDoor = false;
-          if (doorsOpen()) {
-            for (var i = 0; i < train.doorZs.length; i++) {
-              if (Math.abs(train.doorZs[i] - nz) < 0.78) { atDoor = true; break; }
-            }
-          }
-
-          if (inTrain()) {
-            nz = Math.max(2.6, Math.min(68.4, nz));
-            if (nx > 1.10 && !atDoor) nx = 1.10;
-            nx = Math.max(-1.10, nx);
-            if ((nz > 23.7 && nz < 24.9) || (nz > 46.3 && nz < 47.5)) {
-              nx = Math.max(-0.75, Math.min(0.75, nx));
-            }
+          if (S.zone === 'concourse') {
+            nx = Math.max(7.6, Math.min(20.4, nx));
+            nz = Math.max(8.8, Math.min(43.2, nz));
+            S.py = -5.42;
+          } else if (S.zone === 'street') {
+            nx = Math.max(-28.0, Math.min(28.0, nx));
+            nz = Math.max(-44.0, Math.min(60.0, nz));
+            S.py = -13.93;
+          } else if (zInter) {
+            nx = Math.max(zInter.minX, Math.min(zInter.maxX, nx));
+            nz = Math.max(zInter.minZ, Math.min(zInter.maxZ, nz));
+            S.py = zInter.y + 0.12;
           } else {
-            nz = Math.max(-12, Math.min(76, nz));
-            nx = Math.min(5.95, nx);
-            if (nx < 1.88 && !atDoor) nx = 1.88;
+            var atDoor = false;
+            if (doorsOpen()) {
+              for (var i = 0; i < train.doorZs.length; i++) {
+                if (Math.abs(train.doorZs[i] - nz) < 0.78) { atDoor = true; break; }
+              }
+            }
+            if (inTrain()) {
+              nz = Math.max(2.6, Math.min(68.4, nz));
+              if (nx > 1.10 && !atDoor) nx = 1.10;
+              nx = Math.max(-1.10, nx);
+              if ((nz > 23.7 && nz < 24.9) || (nz > 46.3 && nz < 47.5)) {
+                nx = Math.max(-0.75, Math.min(0.75, nx));
+              }
+            } else {
+              nz = Math.max(-12, Math.min(76, nz));
+              nx = Math.min(5.95, nx);
+              if (nx < 1.88 && !atDoor) nx = 1.88;
+            }
+            if (!inTrain() && nx <= 1.48) { S.zone = 'train'; setMsg('Stepped on board!', 2); }
+            else if (inTrain() && nx > 1.48) { S.zone = 'platform'; setMsg('Stepped onto platform.', 2); }
+            S.py = inTrain() ? 1.00 : 0.915;
           }
-
-          if (!inTrain() && nx <= 1.48) setMsg('Stepped on board!', 2);
-          else if (inTrain() && nx > 1.48) setMsg('Stepped onto platform.', 2);
           S.px = nx; S.pz = nz;
+        } else {
+          S._playerSpeed = 0;
         }
 
         var inside = inTrain();
-        var standY = inside ? 1.00 : 0.915;
-        me.position.set(S.px, S.sit ? NPC.seatYFor(me) : standY, -vx + S.pz);
+        var standY = isCityZone ? S.py : (inside ? 1.00 : 0.915);
+        S.py = standY;
+        var zoneVx = isCityZone ? 0 : vx;
+        me.position.set(S.px, S.sit ? NPC.seatYFor(me) : standY, -zoneVx + S.pz);
         if (S.sit) {
           me.rotation.y = S.sit.x > 0 ? -Math.PI / 2 : Math.PI / 2;
           NPC.pose(me, true, S.phone);
@@ -743,21 +918,39 @@
         var eyeY = me.position.y + 1.63;
 
         if (S.fp) {
-          _camTargetPos.set(S.px, eyeY, -vx + S.pz);
-          _camTargetLook.set(S.px + dx * 6, eyeY + dy * 6, -vx + S.pz + dz * 6);
+          _camTargetPos.set(S.px, eyeY, -zoneVx + S.pz);
+          _camTargetLook.set(S.px + dx * 6, eyeY + dy * 6, -zoneVx + S.pz + dz * 6);
         } else {
-          var dist = inside ? 1.85 : 2.95;
+          var dist = inside ? 1.85 : (zInter ? 2.6 : 2.95);
           var cx = S.px - dx * dist;
           var cz = S.pz - dz * dist;
           if (inside) {
             cx = Math.max(-1.05, Math.min(1.05, cx));
             cz = Math.max(2.6, Math.min(68.2, cz));
-          } else {
+          } else if (zInter) {
+            cx = Math.max(zInter.minX + 0.3, Math.min(zInter.maxX - 0.3, cx));
+            cz = Math.max(zInter.minZ + 0.3, Math.min(zInter.maxZ - 0.3, cz));
+          } else if (S.zone === 'concourse') {
+            cx = Math.max(7.4, Math.min(20.6, cx));
+            cz = Math.max(8.5, Math.min(43.5, cz));
+          } else if (S.zone === 'platform') {
             cx = Math.max(-10.2, Math.min(6.1, cx));
             cz = Math.max(-15.0, Math.min(78.0, cz));
           }
-          _camTargetPos.set(cx, eyeY + (inside ? 0.32 : 0.72), -vx + cz);
-          _camTargetLook.set(S.px + dx * 2, eyeY + dy * 2 - 0.08, -vx + S.pz + dz * 2);
+          _camTargetPos.set(cx, eyeY + (inside ? 0.32 : (zInter ? 0.45 : 0.72)), -zoneVx + cz);
+          _camTargetLook.set(S.px + dx * 2, eyeY + dy * 2 - 0.08, -zoneVx + S.pz + dz * 2);
+        }
+
+        if (net && net.connected) {
+          net.sendInput({
+            x: S.px, y: S.py, z: S.pz,
+            yaw: S.yaw, pitch: S.pitch,
+            zone: S.zone,
+            anim: moving ? 'walk' : 'idle',
+            sit: !!S.sit,
+            phone: S.phone,
+            dt: dt
+          });
         }
       } else if (S.camMode === 'cab') {
         me.visible = false;
@@ -833,11 +1026,16 @@
       ArrowRight: 'right', d: 'right', D: 'right'
     };
     window.addEventListener('keydown', function(e) {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (S.phase === 'intro') return;
+      if (e.key === 'p' || e.key === 'P') {
+        if (!e.repeat) togglePuneOS();
+        return;
+      }
       if (S.camMode === 'walk') {
         if (KM[e.key]) { keys[KM[e.key]] = 1; e.preventDefault(); }
         if (e.key === 'e' || e.key === 'E' || e.key === 'f' || e.key === 'F') toggleSit();
-        if (e.key === 'p' || e.key === 'P') S.phone = !S.phone;
+        if (!e.repeat && (e.key === 'g' || e.key === 'G')) greetNPC();
       } else {
         if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { setPowerHold(true); e.preventDefault(); }
         if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S' || e.key === ' ') { setBrakeHold(true); e.preventDefault(); }
@@ -888,7 +1086,8 @@
 
       updateCameraAndPlayer(dt);
 
-      var vx = S.phase === 'wait' ? S.stations[S.stationIdx].worldX : S.x;
+      var isCityZone = S.zone !== 'platform' && S.zone !== 'train';
+      var vx = isCityZone ? 0 : (S.phase === 'wait' ? S.stations[S.stationIdx].worldX : S.x);
       var isPurple = S.lineKey === 'purple';
       var endUp = isPurple ? (S.dir > 0 ? S.stations[7].worldX + 1500 : S.stations[S.stations.length - 1].worldX - (S.stations[7].worldX + 1500)) : 999999;
       var under = isPurple && (S.dir > 0 ? vx > endUp : vx < endUp);
@@ -945,7 +1144,12 @@
         under: under,
         openAmt: openAmt,
         maxCrowd: E.getPreset().maxCrowd,
-        oncomingX: S.oncomingX
+        oncomingX: S.oncomingX,
+        weather: S.weather,
+        px: S.px,
+        py: S.py,
+        pz: S.pz,
+        camX: E.cam.position.x
       });
 
       walkerGroup.position.z = -S.x;
@@ -969,6 +1173,29 @@
 
       var activePlatPpl = world.stationPool[0].g.visible ? world.stationPool[0].people : null;
       NPC.tickCrowd(riders, activePlatPpl, S.t, S.lineKey, S.phase !== 'intro', E.cam.position);
+
+      // Autonomous Virtual Human NPCs at PCMC (hidden when far down the line or underground)
+      if (G.PM_NPC_AI && worldNPCs.length) {
+        var nearPCMC = !under && Math.abs(vx) < 220;
+        for (var ni = 0; ni < worldNPCs.length; ni++) {
+          worldNPCs[ni].mesh.visible = nearPCMC;
+        }
+        if (nearPCMC) {
+          G.PM_NPC_AI.updateWorldNPCs(
+            worldNPCs, dt, S.t, S.weather,
+            { x: S.px, y: S.py, z: S.pz },
+            S._playerSpeed || 0,
+            S.yaw,
+            !!(net && net.connected),
+            function(ev) { if (net && net.connected) net.send({ type: 'npc_event', npcId: ev.npcId, event: ev.event, mood: ev.mood }); },
+            E.cam.position
+          );
+        }
+      }
+
+      if (net && net.tickRemotes) {
+        net.tickRemotes(dt, vx);
+      }
 
       if (S.phase !== 'intro' && now - lastAudioSec > 66) {
         lastAudioSec = now;
@@ -1013,14 +1240,12 @@
       requestAnimationFrame(loop);
     }
 
-    applyLine('purple', 1);
-    E.precompileShaders();
-    requestAnimationFrame(loop);
-
-    return {
+    var api = {
       S: S,
       FLOW: FLOW,
       keys: keys,
+      net: net,
+      get puneos() { return puneos; },
       applyLine: applyLine,
       startDrive: startDrive,
       rideLiveTrain: rideLiveTrain,
@@ -1039,8 +1264,24 @@
       setTimePreset: setTimePreset,
       getSimSec: getSimSec,
       inTrain: inTrain,
-      doorsOpen: doorsOpen
+      doorsOpen: doorsOpen,
+      respawn: respawn,
+      teleportZone: teleportZone,
+      toggleWeather: toggleWeather,
+      greetNPC: greetNPC,
+      togglePuneOS: togglePuneOS,
+      captureSnapshot: captureSnapshot
     };
+
+    if (G.PM_PUNEOS && G.PM_PUNEOS.initPuneOS) {
+      puneos = G.PM_PUNEOS.initPuneOS(api, net);
+    }
+
+    applyLine('purple', 1);
+    E.precompileShaders();
+    requestAnimationFrame(loop);
+
+    return api;
   }
 
   G.PM_GAME = { initGame: initGame };

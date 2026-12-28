@@ -1,0 +1,12 @@
+{
+  "name": "pune-metro-multiplayer-server",
+  "version": "1.0.0",
+  "description": "Zero-dependency 30 Hz authoritative WebSocket multiplayer server for Pune Metro Driver & Open World (up to 5 players per room)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

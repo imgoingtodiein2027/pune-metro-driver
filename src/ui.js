@@ -135,7 +135,8 @@
         holdKey('▶', 'right');
         el(ctrlDock, 'div', 'dock-sep');
         el(ctrlDock, 'button', 'dock-btn', 'Sit / Stand', game.toggleSit);
-        el(ctrlDock, 'button', 'dock-btn', 'Phone', function() { S.phone = !S.phone; });
+        el(ctrlDock, 'button', 'dock-btn', 'PuneOS', function() { if (game.togglePuneOS) game.togglePuneOS(); else S.phone = !S.phone; });
+        el(ctrlDock, 'button', 'dock-btn', 'Greet [G]', function() { if (game.greetNPC) game.greetNPC(); });
         el(ctrlDock, 'button', 'dock-btn', '1st / 3rd', function() { S.fp = !S.fp; });
         skipWaitBtn = el(ctrlDock, 'button', 'dock-btn highlight', 'Board Next Train', game.skipPlatformWait);
         boardBtn = el(ctrlDock, 'button', 'dock-btn primary', 'Step On Board', function() {
@@ -162,6 +163,11 @@
     function setMsgSafe(t) { S.msg = t; S.msgTimer = 2.0; }
 
     // Top Bar Actions
+    var btnPhone = document.getElementById('btnPhone');
+    var btnRespawn = document.getElementById('btnRespawn');
+    var btnMulti = document.getElementById('btnMulti');
+    var multiOverlay = document.getElementById('multiOverlay');
+
     btnCam.onclick = game.cycleCamera;
     btnPA.onclick = function() {
       var on = A.togglePA();
@@ -173,6 +179,9 @@
       paPillEl.classList.toggle('speaking', on && speaking);
     });
 
+    if (btnPhone) btnPhone.onclick = function() { if (game.togglePuneOS) game.togglePuneOS(); };
+    if (btnRespawn) btnRespawn.onclick = function() { if (game.respawn) game.respawn(); };
+    if (btnMulti) btnMulti.onclick = openMultiModal;
     btnMap.onclick = openNetworkMap;
     btnStats.onclick = openStatsModal;
     btnSettings.onclick = openSettingsModal;
@@ -598,27 +607,135 @@
           dots[d].classList.toggle('cur', d === idx && S.phase !== 'finished');
         }
 
-        phoneCard.hidden = !S.phone;
-        if (S.phone) {
-          var q = S.sch && S.sch[idx];
-          var phTxt =
-            '<b>' + D.hms(S.t).slice(0, 5) + ' · ' + line.label + '</b>\n' +
-            (S.phase === 'dwell' ? 'At: ' : 'Next: ') + target.name + '\n' +
-            (q && S.phase !== 'dwell' ? ('Due: ' + D.hms(q.a).slice(0, 5) + ' (' + D.mins(q.a - S.t) + ')\n') : '') +
-            'Load: ' + S.load + ' / 975 (' + D.loadLabel(S.t).t + ')\n' +
-            'Upcoming: ' + S.stations.slice(idx + 1, idx + 4).map(function(x) { return x.name; }).join(', ');
-          if (cache.phTxt !== phTxt) {
-            cache.phTxt = phTxt;
-            phoneBody.innerHTML = phTxt.replace(/\n/g, '<br>');
-          }
+        if (phoneCard) phoneCard.hidden = true;
+      }
+    }
+
+    // Multiplayer & PCMC Zone Modal
+    function renderMultiState() {
+      if (!multiOverlay) return;
+      var net = game.net;
+      var stEl = document.getElementById('mpStatus');
+      var connBtn = document.getElementById('mpConnectBtn');
+      var pBox = document.getElementById('mpPlayers');
+      var logEl = document.getElementById('mpChatLog');
+      var wBtn = document.getElementById('mpWeatherBtn');
+      if (wBtn) wBtn.textContent = 'Weather: ' + (S.weather === 'rain' ? 'Rain' : 'Clear');
+      if (!net) return;
+      if (connBtn) connBtn.textContent = net.connected ? 'Disconnect' : (net.connecting ? 'Connecting…' : 'Connect Server');
+      if (stEl) {
+        var cnt = net.connected ? (net.remoteList().length + 1) : 0;
+        stEl.innerHTML = net.connected
+          ? ('Online · Room <b>' + net.room + '</b> · ' + cnt + '/5 players · 30 Hz sync')
+          : 'Offline single-player mode · Run <code>node server/server.js</code> on your laptop for 30 Hz multiplayer.';
+      }
+      if (pBox) {
+        pBox.innerHTML = '';
+        if (net.connected) {
+          var selfChip = el(pBox, 'div', 'glass-pill', '');
+          selfChip.style.cssText = 'padding:4px 8px;display:inline-flex;align-items:center;gap:6px';
+          var d0 = el(selfChip, 'span', '');
+          d0.style.cssText = 'width:10px;height:10px;border-radius:50%;background:' + net.color;
+          el(selfChip, 'span', '', (S.playerName || 'You') + ' (You)');
+          net.remoteList().forEach(function(r) {
+            var ch = el(pBox, 'div', 'glass-pill', '');
+            ch.style.cssText = 'padding:4px 8px;display:inline-flex;align-items:center;gap:6px';
+            var d = el(ch, 'span', '');
+            d.style.cssText = 'width:10px;height:10px;border-radius:50%;background:' + (r.color || '#18b8a8');
+            el(ch, 'span', '', r.name || 'Player');
+          });
+        } else {
+          el(pBox, 'span', 'muted-text', 'Not connected to WebSocket server.');
         }
       }
+      if (logEl) {
+        logEl.innerHTML = '';
+        var list = net.chat || [];
+        if (!list.length) el(logEl, 'div', 'muted-text', 'No chat messages yet.');
+        list.slice(-20).forEach(function(m) {
+          var row = el(logEl, 'div', '');
+          row.style.marginBottom = '3px';
+          if (m.system) {
+            row.style.color = '#9aa3b8';
+            row.textContent = '• ' + m.text;
+          } else {
+            var nm = el(row, 'b', '', (m.from || 'Player') + ': ');
+            nm.style.color = m.color || '#18b8a8';
+            row.appendChild(document.createTextNode(m.text || ''));
+          }
+        });
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+    }
+
+    var multiWired = false;
+    function openMultiModal() {
+      if (!multiOverlay) return;
+      multiOverlay.hidden = false;
+      if (!multiWired) {
+        multiWired = true;
+        var connBtn = document.getElementById('mpConnectBtn');
+        var respBtn = document.getElementById('mpRespawnBtn');
+        var wBtn = document.getElementById('mpWeatherBtn');
+        var sendBtn = document.getElementById('mpChatSend');
+        var chatInp = document.getElementById('mpChatInp');
+        if (connBtn) connBtn.onclick = function() {
+          var net = game.net;
+          if (!net) return;
+          if (net.connected) {
+            net.disconnect();
+          } else {
+            var nm = (document.getElementById('mpName').value || 'Rider').trim();
+            var rm = (document.getElementById('mpRoom').value || 'PCMC-1').trim();
+            var ur = (document.getElementById('mpUrl').value || '').trim();
+            S.playerName = nm;
+            net.connect(ur, nm, rm, S.avatar);
+          }
+          renderMultiState();
+        };
+        if (respBtn) respBtn.onclick = function() {
+          if (game.respawn) game.respawn();
+          multiOverlay.hidden = true;
+        };
+        if (wBtn) wBtn.onclick = function() {
+          if (game.toggleWeather) game.toggleWeather();
+          renderMultiState();
+        };
+        function sendChat() {
+          var net = game.net;
+          var txt = (chatInp.value || '').trim();
+          if (!txt) return;
+          if (net && net.connected) {
+            net.send({ type: 'chat', text: txt });
+            chatInp.value = '';
+          } else {
+            S.msg = 'Connect to server to chat with other players.';
+            S.msgTimer = 2.2;
+          }
+        }
+        if (sendBtn) sendBtn.onclick = sendChat;
+        if (chatInp) chatInp.addEventListener('keydown', function(e) {
+          if (e.key === 'Enter') sendChat();
+        });
+        document.querySelectorAll('#mpZones [data-zone]').forEach(function(zb) {
+          zb.onclick = function() {
+            if (game.teleportZone) game.teleportZone(zb.dataset.zone);
+            multiOverlay.hidden = true;
+          };
+        });
+        if (game.net) game.net.onUpdate = function() {
+          renderMultiState();
+          if (game.puneos && game.puneos.isOpen()) game.puneos.render();
+        };
+      }
+      renderMultiState();
     }
 
     return {
       syncHUD: syncHUD,
       showEndOverlay: showEndOverlay,
-      openMetroModal: openMetroModal
+      openMetroModal: openMetroModal,
+      openMultiModal: openMultiModal
     };
   }
 

@@ -470,27 +470,43 @@
 
   function walkPose(o, t) {
     var J = o.userData.j;
+    var kBlend = 0.24;
     for (var k = 0; k < 2; k++) {
-      var a = Math.sin(t * 6 + k * Math.PI);
-      J.leg[k].rotation.x = a * 0.52;
-      J.knee[k].rotation.x = Math.max(0, -Math.cos(t * 6 + k * Math.PI)) * 0.85;
-      J.arm[k].rotation.x = -a * 0.42;
-      J.elbow[k].rotation.x = -0.25 - Math.max(0, -a) * 0.35;
+      var ph = t * 5.6 + k * Math.PI;
+      var a = Math.sin(ph);
+      var tl = a * 0.46;
+      var tk = Math.max(0, -Math.cos(ph)) * 0.72;
+      var ta = -a * 0.36;
+      var te = -0.22 - Math.max(0, -a) * 0.28;
+      J.leg[k].rotation.x += (tl - J.leg[k].rotation.x) * kBlend;
+      J.knee[k].rotation.x += (tk - J.knee[k].rotation.x) * kBlend;
+      J.arm[k].rotation.x += (ta - J.arm[k].rotation.x) * kBlend;
+      J.elbow[k].rotation.x += (te - J.elbow[k].rotation.x) * kBlend;
+    }
+    if (o.userData.head) {
+      o.userData.head.rotation.y += (Math.sin(t * 0.9) * 0.04 - o.userData.head.rotation.y) * 0.1;
     }
   }
 
-  // Exact physics pose: seated pitch -1.51 / +1.51 plants shoe soles flush at y = 1.000m on floor while thighs rest on y = 1.430m bench!
+  // Smooth damped pose blending with subtle breathing idle (eliminates stiff robot snapping!)
   function pose(o, sit, phone) {
     var J = o.userData.j;
+    var kBlend = 0.18;
+    var breath = Math.sin(performance.now() * 0.002 + (o.userData.voiceId || 0)) * 0.025;
     for (var k = 0; k < 2; k++) {
-      J.leg[k].rotation.x = sit ? -1.51 : 0;
-      J.knee[k].rotation.x = sit ? 1.51 : 0;
-      J.arm[k].rotation.x = sit ? -0.24 : 0;
-      J.elbow[k].rotation.x = sit ? -0.75 : -0.08;
+      var tl = sit ? -1.51 : 0;
+      var tk = sit ? 1.51 : 0;
+      var ta = sit ? (-0.24 + breath) : breath * (k ? 1 : -1);
+      var te = sit ? -0.75 : -0.10;
+      if (phone && k === 1) { ta = -0.55; te = -1.58; }
+      J.leg[k].rotation.x += (tl - J.leg[k].rotation.x) * kBlend;
+      J.knee[k].rotation.x += (tk - J.knee[k].rotation.x) * kBlend;
+      J.arm[k].rotation.x += (ta - J.arm[k].rotation.x) * kBlend;
+      J.elbow[k].rotation.x += (te - J.elbow[k].rotation.x) * kBlend;
     }
-    if (phone) {
-      J.arm[1].rotation.x = -0.55;
-      J.elbow[1].rotation.x = -1.6;
+    if (o.userData.head) {
+      var targetHx = phone ? 0.22 : (breath * 0.5);
+      o.userData.head.rotation.x += (targetHx - o.userData.head.rotation.x) * 0.12;
     }
   }
 

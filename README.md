@@ -10,12 +10,29 @@ A standalone, browser-playable 3D **Pune Metro** Motorman Driver & Passenger Sim
 - **Living Pune Ground World**: Multi-lane arterial road underneath the viaduct with moving auto-rickshaws, cars, PMPML buses, scooters (with glowing headlights/taillights at night), under-viaduct landscaped garden park with ivy-wrapped piers & animated water fountain, timber-glass tech campus, Grand Circus tent & City Zoo landmark, barrel-vault arched steel stations with skywalk stairs, and foaming river/coastal crossing.
 - **Trilingual PA & Audio**: Embedded line welcome announcements (`PAF` base64 MP3 clips), VVVF traction hum, rail joint clacks, door beeps/hiss, and gender-matched commuter speech synthesis.
 - **Performance Presets**: `Low`, `Balanced` (default), and `High` quality presets with `InstancedMesh` batching and shader precompilation.
+- **30 Hz Multiplayer (up to 5 players)**: Pure Node.js RFC-6455 WebSocket server (`server/server.js`, zero npm installs required) with 5 assigned player colors, client-side prediction + reconciliation, smooth 60 FPS remote avatar interpolation, `Respawn`, shared train/weather/NPC state, room chat, InstaLife sync, and WebRTC proximity voice signaling hooks.
+- **Explorable PCMC Station Concourse & Neighbourhood**: Ground-level concourse (animated AFC fare gates, TVMs, ticket counter, security scanner, CCTV, glass lift shaft), weathered 3–10 floor Pimpri-Chinchwad buildings with rooftop water tanks/AC units/awnings/shop signs, slow ~5 mph ground traffic, rain FX toggle, and **4 enterable interiors** (`Vaishali Dosa & Cafe`, `Shree Ganesh Kirana`, `PCMC Tech Hub Office`, `Sai Residency Apt 101`).
+- **Autonomous NPC AI**: Named commuters and shopkeepers with daily schedules, Utility FSM, perception (sight/hearing), memory/trust, player bump/stare/run/greet (`G`) reactions, NPC-to-NPC chat, rain sheltering, sidewalk clamping, distance-tiered CPU throttling, and smooth blended poses.
+- **PuneOS Virtual Smartphone (`P`)**: 19 interactive apps (`TubePlay` local clip preview, `Search`, `Browser`, `GPT Chat`/`Claude AI`/`Gemini AI` offline simulators, `InstaLife`, `SnapPic`, `Puneify` background music synth, `Camera` → `Gallery` live canvas capture, `Messages`, `Phone`, `Maps` zone teleports, `Calendar`, `Notes`, `Calc`, `Settings`, `Pune Store` install/uninstall/storage/permissions).
 
 ## Controls
 - `W` / `S` or `↑` / `↓`: Power / Brake (Cab/Outside) · Walk Forward / Back (Walk)
 - `A` / `D` or `←` / `→`: Walk Strafe
 - `Q` / `E`: Step Master Controller Notches (Cab) · Sit / Stand (Walk)
-- `Space`: Brake · `C`: Cycle Camera (`CAB` / `OUTSIDE` / `WALK`) · `H`: Horn · `V`: Wipers · `P`: Phone · `R`: Depart Early
+- `Space`: Brake · `C`: Cycle Camera (`CAB` / `OUTSIDE` / `WALK`) · `H`: Horn · `V`: Wipers · `P`: PuneOS Phone · `G`: Greet Nearest NPC · `R`: Depart Early
+
+## Run Multiplayer Server + Client on Your Laptop
+Zero external npm dependencies are required (Node.js 18+):
+```bash
+git clone https://github.com/imgoingtodiein2027/pune-metro-driver.git
+cd pune-metro-driver
+node server/server.js
+```
+Then open **http://localhost:8080** in your browser (or open up to 5 tabs / devices on the same LAN using your laptop IP). Click **Multi → Connect Server** to join room `PCMC-1` with your own color and live 30 Hz sync.
+
+## Note on Static Hosting & Offline Fallbacks
+- Playing directly on GitHub Pages runs in offline single-player mode unless connected to a running `server/server.js` WebSocket URL (`ws://localhost:8080` locally or a hosted `wss://` server).
+- `TubePlay` uses a local canvas clip preview, AI chat apps (`GPT Chat`, `Claude AI`, `Gemini AI`) run offline local simulators with no exposed API keys, and `Pune Store` manages built-in PuneOS web apps.
 
 ## Build
 ```bash

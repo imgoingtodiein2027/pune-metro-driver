@@ -13,8 +13,12 @@ JS_FILES = [
     os.path.join(SRC, "audio.js"),
     os.path.join(SRC, "engine3d.js"),
     os.path.join(SRC, "npc.js"),
+    os.path.join(SRC, "npc_ai.js"),
     os.path.join(SRC, "train.js"),
+    os.path.join(SRC, "pcmc_city.js"),
     os.path.join(SRC, "world.js"),
+    os.path.join(SRC, "net.js"),
+    os.path.join(SRC, "puneos.js"),
     os.path.join(SRC, "game.js"),
     os.path.join(SRC, "ui.js"),
 ]
@@ -25,7 +29,11 @@ for jf in JS_FILES:
         print(f"SYNTAX ERROR in {jf}:\n{res.stderr}", file=sys.stderr)
         sys.exit(1)
 
-css = open(os.path.join(SRC, "styles.css"), encoding="utf-8").read()
+css = (
+    open(os.path.join(SRC, "styles.css"), encoding="utf-8").read()
+    + "\n\n"
+    + open(os.path.join(SRC, "puneos.css"), encoding="utf-8").read()
+)
 js_bundle = "\n\n".join(open(jf, encoding="utf-8").read() for jf in JS_FILES)
 
 HTML_TEMPLATE = f"""<!doctype html>
@@ -76,10 +84,13 @@ HTML_TEMPLATE = f"""<!doctype html>
           <div class="hud-cluster">
             <button class="hud-btn" id="btnCam" type="button">CAM: CAB</button>
             <button class="hud-btn active" id="btnPA" type="button">PA: ON</button>
+            <button class="hud-btn" id="btnPhone" type="button">Phone</button>
+            <button class="hud-btn" id="btnRespawn" type="button">Respawn</button>
+            <button class="hud-btn accent2" id="btnMulti" type="button">Multi</button>
             <button class="hud-btn" id="btnMap" type="button">Map</button>
             <button class="hud-btn" id="btnStats" type="button">Stats</button>
             <button class="hud-btn" id="btnSettings" type="button">Quality</button>
-            <button class="hud-btn accent2" id="btnMenu" type="button">Lines</button>
+            <button class="hud-btn" id="btnMenu" type="button">Lines</button>
           </div>
         </div>
 
@@ -268,7 +279,48 @@ HTML_TEMPLATE = f"""<!doctype html>
             <span>FPS Counter</span>
             <button class="hud-btn" id="setFpsBtn" type="button">HIDDEN</button>
           </div>
-          <p class="muted-text" style="font-size:11.5px">Keys: W/S or ↑/↓ Power/Brake · A/D Walk · Q/E Notches · C Camera · H Horn · V Wipers · P Phone · Space Brake</p>
+          <p class="muted-text" style="font-size:11.5px">Keys: W/S or ↑/↓ Power/Brake · A/D Walk · Q/E Notches · C Camera · H Horn · V Wipers · P PuneOS · G Greet NPC · Space Brake</p>
+        </div>
+      </div>
+
+      <!-- Multiplayer (30 Hz WebSocket, up to 5 players) & PCMC Zone Travel Modal -->
+      <div class="overlay" id="multiOverlay" hidden>
+        <div class="panel-card" style="max-width:480px">
+          <div class="panel-head">
+            <div>
+              <div class="eyebrow">30 Hz Authoritative WebSocket · Max 5 Players</div>
+              <h2>Multiplayer &amp; PCMC World</h2>
+            </div>
+            <button class="close-btn" data-close type="button">Close ✕</button>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+            <input id="mpName" class="pos-input" type="text" placeholder="Your name" value="Rider" maxlength="20" style="padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16)">
+            <input id="mpRoom" class="pos-input" type="text" placeholder="Room code" value="PCMC-1" maxlength="16" style="padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16)">
+          </div>
+          <input id="mpUrl" type="text" placeholder="WS URL (blank = auto ws://localhost:8080)" style="width:100%;margin-bottom:8px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16)">
+          <div class="btn-row" style="margin-bottom:10px">
+            <button class="btn-pill teal" id="mpConnectBtn" type="button">Connect Server</button>
+            <button class="btn-pill" id="mpRespawnBtn" type="button">Respawn</button>
+            <button class="btn-pill" id="mpWeatherBtn" type="button">Weather: Clear</button>
+          </div>
+          <div id="mpStatus" class="muted-text" style="font-size:12px;margin-bottom:8px">Offline single-player mode · Run <code>node server/server.js</code> on your laptop for 30 Hz multiplayer.</div>
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:4px">Connected Players (up to 5 colors)</div>
+          <div id="mpPlayers" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;font-size:12px"></div>
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:4px">Explore PCMC Neighbourhood &amp; Interiors</div>
+          <div class="btn-row" id="mpZones" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">
+            <button class="hud-btn" data-zone="platform" type="button">Platform</button>
+            <button class="hud-btn" data-zone="concourse" type="button">Concourse</button>
+            <button class="hud-btn" data-zone="street" type="button">Street</button>
+            <button class="hud-btn" data-zone="restaurant" type="button">Dosa Cafe</button>
+            <button class="hud-btn" data-zone="grocery" type="button">Kirana</button>
+            <button class="hud-btn" data-zone="office" type="button">Office</button>
+            <button class="hud-btn" data-zone="apartment" type="button">Apt 101</button>
+          </div>
+          <div id="mpChatLog" style="max-height:110px;overflow:auto;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:8px;font-size:12px;margin-bottom:8px"></div>
+          <div style="display:flex;gap:6px">
+            <input id="mpChatInp" type="text" placeholder="Chat with nearby players…" maxlength="200" style="flex:1;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16)">
+            <button class="btn-pill teal" id="mpChatSend" type="button">Send</button>
+          </div>
         </div>
       </div>
 

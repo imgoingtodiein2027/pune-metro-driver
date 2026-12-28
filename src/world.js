@@ -406,8 +406,9 @@
           var bw = 9 + D.hashSeed(q * 19) * 6;
           var bd = 10 + D.hashSeed(q * 23) * 5;
           var bx = -2.2 + sd * (28 + k * 32 + q * 16);
-          // Clear space for Garden Park, Tech Campus & Circus/Zoo landmarks!
-          var hideBld = (bz > -62 && bz < 62 && sd > 0 && k === 0) ||
+          // Clear space for PCMC Concourse/Neighbourhood, Garden Park, Tech Campus & Circus/Zoo landmarks!
+          var hideBld = (bz > -48 && bz < 58 && k === 0) ||
+                        (bz > -62 && bz < 62 && sd > 0 && k === 0) ||
                         (bz > -128 && bz < -52 && sd < 0) ||
                         (bz > -162 && bz < -78 && sd > 0);
           dummy.rotation.set(0, 0, 0);
@@ -476,24 +477,24 @@
       var laneX = east ? lanesE[vc % 3] : lanesW[vc % 3];
       colTmp.setHex(carPalette[vc % carPalette.length]);
       carBodyInst.setColorAt(vc, colTmp);
-      trafficItems.push({ kind: 'car', ki: vc, vi: vIdx++, laneX: laneX, dirZ: east ? -1 : 1, z0: (vc * 36) % 720 - 360, spd: 11 + (vc % 5) * 2.2 });
+      trafficItems.push({ kind: 'car', ki: vc, vi: vIdx++, laneX: laneX, dirZ: east ? -1 : 1, z0: (vc * 36) % 720 - 360, spd: 2.0 + (vc % 4) * 0.22 });
     }
     carBodyInst.instanceColor.needsUpdate = true;
 
     for (var va = 0; va < nAutos; va++) {
       var eastA = va % 2 === 1;
       var laneXA = eastA ? lanesE[va % 3] : lanesW[va % 3];
-      trafficItems.push({ kind: 'auto', ki: va, vi: vIdx++, laneX: laneXA, dirZ: eastA ? -1 : 1, z0: (va * 51 + 14) % 720 - 360, spd: 8.5 + (va % 4) * 1.4 });
+      trafficItems.push({ kind: 'auto', ki: va, vi: vIdx++, laneX: laneXA, dirZ: eastA ? -1 : 1, z0: (va * 51 + 14) % 720 - 360, spd: 1.85 + (va % 4) * 0.16 });
     }
     for (var vb = 0; vb < nBuses; vb++) {
       var eastB = vb % 2 === 0;
       var laneXB = eastB ? lanesE[2] : lanesW[0];
-      trafficItems.push({ kind: 'bus', ki: vb, vi: vIdx++, laneX: laneXB, dirZ: eastB ? -1 : 1, z0: (vb * 118 + 30) % 720 - 360, spd: 7.5 + (vb % 3) * 1.2 });
+      trafficItems.push({ kind: 'bus', ki: vb, vi: vIdx++, laneX: laneXB, dirZ: eastB ? -1 : 1, z0: (vb * 118 + 30) % 720 - 360, spd: 1.75 + (vb % 3) * 0.15 });
     }
     for (var vk = 0; vk < nBikes; vk++) {
       var eastK = vk % 2 === 0;
       var laneXK = eastK ? lanesE[vk % 3] + 0.8 : lanesW[vk % 3] - 0.8;
-      trafficItems.push({ kind: 'bike', ki: vk, vi: vIdx++, laneX: laneXK, dirZ: eastK ? -1 : 1, z0: (vk * 48 + 7) % 720 - 360, spd: 13.5 + (vk % 4) * 2.0 });
+      trafficItems.push({ kind: 'bike', ki: vk, vi: vIdx++, laneX: laneXK, dirZ: eastK ? -1 : 1, z0: (vk * 48 + 7) % 720 - 360, spd: 2.25 + (vk % 4) * 0.20 });
     }
     [carBodyInst, carRoofInst, autoLowInst, autoTopInst, busBodyInst, bikeInst, vehHeadInst, vehTailInst].forEach(function(m) {
       m.frustumCulled = false;
@@ -1241,11 +1242,53 @@
         sg.y.color.setHex(aspect === 'YELLOW' ? 0xffb820 : 0x2a2008);
         sg.gr.color.setHex(aspect === 'GREEN' ? 0x22ff77 : 0x0c2a14);
       }
+
+      // Dynamic Rain Particles (only visible when weather === 'rain' and above ground!)
+      var raining = p.weather === 'rain' && !p.under;
+      rainInst.visible = raining;
+      if (raining) {
+        var rT = performance.now() * 0.001;
+        rainInst.position.set(p.camX || 0, 0, -(p.vx || 0));
+        for (var rI = 0; rI < rainCount; rI++) {
+          var rd = rainSeeds[rI];
+          var ry = 18 - ((rT * 19 + rd.o) % 34);
+          dummy.rotation.set(0, 0, 0.06);
+          dummy.position.set(rd.x, ry, rd.z);
+          dummy.scale.set(0.025, 0.85, 0.025);
+          dummy.updateMatrix();
+          rainInst.setMatrixAt(rI, dummy.matrix);
+        }
+        rainInst.instanceMatrix.needsUpdate = true;
+      }
+
+      if (pcmc && pcmc.updateConcourse) {
+        pcmc.root.visible = !p.under && Math.abs(vx) < 280;
+        if (pcmc.root.visible) pcmc.updateConcourse(p.px || 0, p.py || 0, p.pz || 0, performance.now() * 0.001);
+      }
     }
+
+    // Mount Explorable PCMC Concourse & Pimpri-Chinchwad Neighbourhood at station 0 (worldX = 0)
+    var pcmc = G.PM_PCMC ? G.PM_PCMC.buildPcmcNeighbourhood(E.scene) : null;
+
+    // Lightweight Instanced Rain Streaks (240 drops = 1 draw call!)
+    var rainCount = 240;
+    var rainSeeds = [];
+    for (var rs = 0; rs < rainCount; rs++) {
+      rainSeeds.push({
+        x: (D.hashSeed(rs * 3.1) - 0.5) * 44,
+        z: (D.hashSeed(rs * 7.3) - 0.5) * 48,
+        o: D.hashSeed(rs * 11.7) * 34
+      });
+    }
+    var rainInst = new T.InstancedMesh(E.BG, E.M(0xcfe8ff, { basic: true, opacity: 0.42 }), rainCount);
+    rainInst.visible = false;
+    rainInst.frustumCulled = false;
+    E.scene.add(rainInst);
 
     return {
       updateWorld: updateWorld,
-      stationPool: stationPool
+      stationPool: stationPool,
+      pcmc: pcmc
     };
   }
 
