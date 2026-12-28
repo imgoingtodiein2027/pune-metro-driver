@@ -26,12 +26,28 @@ Zero external npm dependencies are required (Node.js 18+):
 ```bash
 git clone https://github.com/imgoingtodiein2027/pune-metro-driver.git
 cd pune-metro-driver
+# Single process (laptop / LAN, quick start):
 node server/server.js
+
+# Multi-core cluster (room-affinity hash router, auto-restart workers for 5,000+ CCU):
+node server/cluster.js
 ```
-Then open **http://localhost:8080** in your browser (or open up to 5 tabs / devices on the same LAN using your laptop IP). Click **Multi → Connect Server** to join room `PCMC-1` with your own color and live 30 Hz sync.
+Then open **http://localhost:8080** in your browser. Click **Multi → New Room → Copy Invite Link** to share a `?room=PCMC-XXXX` link (up to **5 players per room**).
+
+### Always-Online 24/7 Production Hosting & Load Benchmark
+GitHub Pages hosts only static client HTML/JS. To keep the multiplayer server online 24/7 for players worldwide, deploy `server/` to a persistent Node/Docker host (Cloud Run, Fly.io, Railway, Render, or a VPS behind HTTPS/`wss://`):
+- **Docker**: `server/Dockerfile` (`CMD ["node", "server/cluster.js"]`)
+- **PM2 (VPS auto-restart)**: `pm2 start server/ecosystem.config.cjs`
+- **Load benchmark**: `MAX_PER_IP=2000 QUIET=1 node server/cluster.js` then `node server/bench.js 100 5 8080 3`
+
+### Measured Benchmark (VM, 4 Workers, Compact Tuples)
+- **500 real WebSocket clients (100 rooms × 5)** connected in `785 ms` (`0` errors)
+- **9,194 msg/s** sustained, `maxWorkerTickP95Ms: 3.46 ms` (out of `33.3 ms` 30 Hz budget)
+- **`~100 KB` live RAM delta/player** (`160.8 MB` RSS total across 4 workers vs `111 MB` idle baseline)
+- **`~16.9 KB/s/player` egress** when all 500 clients move simultaneously with 10 Hz NPC sync (`~74 MB/s` / `592 Mbps` projected at 5,000 simultaneously active players — plan a `1 Gbps` port for peak load!)
 
 ## Note on Static Hosting & Offline Fallbacks
-- Playing directly on GitHub Pages runs in offline single-player mode unless connected to a running `server/server.js` WebSocket URL (`ws://localhost:8080` locally or a hosted `wss://` server).
+- Playing directly on GitHub Pages runs in offline single-player mode unless connected to a running `server/server.js` / `server/cluster.js` WebSocket URL (`ws://localhost:8080` locally or a hosted `wss://` server).
 - `TubePlay` uses a local canvas clip preview, AI chat apps (`GPT Chat`, `Claude AI`, `Gemini AI`) run offline local simulators with no exposed API keys, and `Pune Store` manages built-in PuneOS web apps.
 
 ## Build

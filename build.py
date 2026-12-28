@@ -298,8 +298,10 @@ HTML_TEMPLATE = f"""<!doctype html>
             <input id="mpRoom" class="pos-input" type="text" placeholder="Room code" value="PCMC-1" maxlength="16" style="padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16)">
           </div>
           <input id="mpUrl" type="text" placeholder="WS URL (blank = auto ws://localhost:8080)" style="width:100%;margin-bottom:8px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16)">
-          <div class="btn-row" style="margin-bottom:10px">
+          <div class="btn-row" style="margin-bottom:10px;flex-wrap:wrap;gap:6px">
             <button class="btn-pill teal" id="mpConnectBtn" type="button">Connect Server</button>
+            <button class="btn-pill" id="mpNewRoomBtn" type="button">New Room</button>
+            <button class="btn-pill" id="mpCopyLinkBtn" type="button">Copy Invite Link</button>
             <button class="btn-pill" id="mpRespawnBtn" type="button">Respawn</button>
             <button class="btn-pill" id="mpWeatherBtn" type="button">Weather: Clear</button>
           </div>

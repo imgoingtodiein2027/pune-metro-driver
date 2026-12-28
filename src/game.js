@@ -1059,10 +1059,11 @@
 
     // Main Render Loop (Single RAF, smoothed delta time, precompiled shaders!)
     var lastT = performance.now();
-    var fpsFrames = 0, fpsLast = lastT, fpsValue = 60;
+    var fpsFrames = 0, fpsLast = lastT, fpsValue = 60, cpuMsAvg = 1.0, cpuAccum = 0;
     var lastAudioSec = 0;
 
     function loop(now) {
+      var frameStart = performance.now();
       var rawDt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
       var dt = rawDt;
       lastT = now;
@@ -1070,6 +1071,8 @@
       fpsFrames++;
       if (now - fpsLast >= 500) {
         fpsValue = Math.round((fpsFrames * 1000) / (now - fpsLast));
+        cpuMsAvg = +(cpuAccum / Math.max(1, fpsFrames)).toFixed(1);
+        cpuAccum = 0;
         fpsFrames = 0;
         fpsLast = now;
       }
@@ -1094,6 +1097,7 @@
 
       var skyRes = E.updateSky(S.t, under, E.cam.position);
       E.updateSunAnchor(-vx + 20);
+      if (E.tickShadow) E.tickShadow();
 
       var dw = S.phase === 'dwell';
       var openAmt = dw ? Math.max(0, Math.min(1, S.dwellAge, S.dwellLeft - 0.8)) : 0;
@@ -1221,11 +1225,13 @@
       }
 
       E.R.render(E.scene, E.cam);
+      cpuAccum += (performance.now() - frameStart);
 
       if (G.PM_UI && G.PM_UI.syncHUD) {
         G.PM_UI.syncHUD({
           S: S,
           fps: fpsValue,
+          cpuMs: cpuMsAvg,
           notchLabel: notchLabel,
           activeNotch: activeNotch,
           limit: getSpeedLimit(),

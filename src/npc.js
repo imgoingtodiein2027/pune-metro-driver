@@ -709,13 +709,16 @@
     }
   }
 
+  var _lastCrowdTick = 0;
   function tickCrowd(riders, platPeople, nowSec, lineKey, showBubbles, camPos) {
     var t = performance.now() / 1000;
+    if (activeBubbles.length) updateBubbles(t, camPos);
+    if (t - _lastCrowdTick < 0.066) return; // 15 Hz crowd logic keeps 200 FPS CPU budget < 1ms!
+    _lastCrowdTick = t;
+
     var hr = ((nowSec / 3600) % 24 + 24) % 24;
     var night = hr >= 21 || hr < 5.5;
     var rate = CHAT_RATE[Math.floor(hr) % 24] || 0.3;
-
-    updateBubbles(t, camPos);
 
     for (var n = 0; n < riders.length; n++) {
       var r = riders[n];
@@ -725,16 +728,17 @@
         r.mode = pickMode(r, night);
         applyMode(riders, r, t);
       }
+      var near = !camPos || r.g.position.distanceToSquared(camPos) < 256;
       if (showBubbles && r.mode === 'chat' && r.peer && t > r.sayT) {
         r.sayT = t + 4.2 + Math.random() * 3;
         var src = (Math.random() < 0.5 && r.peer) ? r.peer : r;
         var L = src.g.userData.type ? src.g.userData.type.say : [];
         if (L.length) npcSay(src.g, npcline(L[Math.floor(Math.random() * L.length)], lineKey), 2.8, camPos);
-      } else if (r.mode === 'music') {
+      } else if (near && r.mode === 'music') {
         r.g.userData.j.elbow[1].rotation.x = -1.35 + Math.sin(t * 4 + n) * 0.12;
-      } else if (r.mode === 'hold' && r.z0) {
+      } else if (near && r.mode === 'hold' && r.z0) {
         r.g.position.z = r.z0 + Math.sin(t * 1.3 + n) * 0.02;
-      } else if (showBubbles && r.mode === 'sleep' && Math.random() < 0.0006) {
+      } else if (near && showBubbles && r.mode === 'sleep' && Math.random() < 0.002) {
         npcSay(r.g, 'Zzz…', 1.5, null);
       }
     }
@@ -743,7 +747,7 @@
       for (var p = 0; p < platPeople.length; p++) {
         var pp = platPeople[p];
         if (!pp.g.visible) continue;
-        if (t > (pp.next || 0) && Math.random() < 0.012 * rate) {
+        if (t > (pp.next || 0) && Math.random() < 0.018 * rate) {
           pp.next = t + 10 + Math.random() * 18;
           var list = pp.g.userData.type ? pp.g.userData.type.say : [];
           if (list.length) npcSay(pp.g, npcline(list[Math.floor(Math.random() * list.length)], lineKey), 2.8, camPos);

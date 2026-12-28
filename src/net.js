@@ -134,33 +134,54 @@
         removeRemote(msg.id);
       } else if (msg.type === 'respawned') {
         if (gameHooks.onReconcile && msg.player) gameHooks.onReconcile(msg.player, true);
-      } else if (msg.type === 'snap') {
-        // Authoritative 30 Hz snapshot: reconcile self + interpolate remotes + sync train/NPCs/weather!
-        var plist = msg.players || [];
+      } else if (msg.type === 'snap' || msg.t === 's') {
+        // Authoritative 30 Hz snapshot (supports both compact tuple array `t:'s'` and verbose `type:'snap'`!)
         var seen = {};
-        for (var i = 0; i < plist.length; i++) {
-          var p = plist[i];
-          seen[p.id] = true;
-          if (p.id === state.id) {
-            // Client-side prediction reconciliation: ack processed inputs & gently correct large drift only
-            state.pending = state.pending.filter(function(inp) { return inp.seq > (p.seq || 0); });
-            if (gameHooks.onReconcile) gameHooks.onReconcile(p, false);
-          } else {
-            var rem = state.remotes[p.id] || spawnRemote(p);
-            rem.target.x = p.x;
-            rem.target.y = p.y;
-            rem.target.z = p.z;
-            rem.target.yaw = p.yaw || 0;
-            rem.anim = p.anim || 'idle';
-            rem.sit = !!p.sit;
-            rem.phone = !!p.phone;
+        if (msg.t === 's' && msg.p) {
+          // Compact tuple: [id, x, y, z, yaw, flags, seq] where flags: bit0=walk, bit1=sit, bit2=phone
+          for (var ci = 0; ci < msg.p.length; ci++) {
+            var tup = msg.p[ci];
+            var pid = tup[0], px = tup[1], py = tup[2], pz = tup[3], pyaw = tup[4], fl = tup[5] || 0, pseq = tup[6] || 0;
+            seen[pid] = true;
+            if (pid === state.id) {
+              state.pending = state.pending.filter(function(inp) { return inp.seq > pseq; });
+              if (gameHooks.onReconcile) gameHooks.onReconcile({ x: px, y: py, z: pz, yaw: pyaw, zone: tup[7] }, false);
+            } else {
+              var rc = state.remotes[pid];
+              if (rc) {
+                rc.target.x = px; rc.target.y = py; rc.target.z = pz; rc.target.yaw = pyaw;
+                rc.anim = (fl & 1) ? 'walk' : 'idle';
+                rc.sit = !!(fl & 2);
+                rc.phone = !!(fl & 4);
+                rc.lastSnapAt = performance.now();
+              }
+            }
           }
+          if (msg.n && gameHooks.onNpcs) gameHooks.onNpcs(msg.n);
+          if (msg.w != null && gameHooks.onWeather) gameHooks.onWeather(msg.w === 1 ? 'rain' : 'clear');
+        } else {
+          var plist = msg.players || [];
+          for (var i = 0; i < plist.length; i++) {
+            var p = plist[i];
+            seen[p.id] = true;
+            if (p.id === state.id) {
+              state.pending = state.pending.filter(function(inp) { return inp.seq > (p.seq || 0); });
+              if (gameHooks.onReconcile) gameHooks.onReconcile(p, false);
+            } else {
+              var rem = state.remotes[p.id] || spawnRemote(p);
+              rem.target.x = p.x; rem.target.y = p.y; rem.target.z = p.z; rem.target.yaw = p.yaw || 0;
+              rem.anim = p.anim || 'idle'; rem.sit = !!p.sit; rem.phone = !!p.phone;
+              rem.lastSnapAt = performance.now();
+            }
+          }
+          if (msg.npcs && gameHooks.onNpcs) gameHooks.onNpcs(msg.npcs);
+          if (msg.weather && gameHooks.onWeather) gameHooks.onWeather(msg.weather);
         }
         Object.keys(state.remotes).forEach(function(rid) {
           if (!seen[rid]) removeRemote(rid);
         });
-        if (msg.npcs && gameHooks.onNpcs) gameHooks.onNpcs(msg.npcs);
-        if (msg.weather && gameHooks.onWeather) gameHooks.onWeather(msg.weather);
+      } else if (msg.type === 'pong') {
+        if (state._pingSentAt) state.pingMs = Math.round(performance.now() - state._pingSentAt);
       } else if (msg.type === 'chat' || msg.type === 'dm') {
         state.chat.push(msg);
         if (state.chat.length > 40) state.chat.shift();
@@ -180,15 +201,40 @@
         handleRtcSignal(msg);
       } else if (msg.type === 'error') {
         state.chat.push({ system: true, text: 'Server: ' + msg.message });
+        if (msg.code === 'ROOM_FULL') state.manualDisconnect = true;
         emitUpdate();
       }
     }
 
-    function connect(url, name, room, avatar) {
-      if (state.ws) { try { state.ws.close(); } catch (_) {} }
+    function scheduleReconnect() {
+      if (state.manualDisconnect || !state._lastConnArgs) return;
+      state.reconnecting = true;
+      var attempt = (state._retryCount || 0) + 1;
+      state._retryCount = attempt;
+      if (attempt > 6) {
+        state.reconnecting = false;
+        emitUpdate();
+        return;
+      }
+      var delay = Math.min(15000, 600 * Math.pow(2, attempt - 1)) + Math.random() * 400;
+      clearTimeout(state._retryTimer);
+      state._retryTimer = setTimeout(function() {
+        var a = state._lastConnArgs;
+        if (!state.manualDisconnect && a) connect(a.url, a.name, a.room, a.avatar, true);
+      }, delay);
+      emitUpdate();
+    }
+
+    function connect(url, name, room, avatar, isRetry) {
+      clearTimeout(state._retryTimer);
+      state.manualDisconnect = false;
+      if (!isRetry) state._retryCount = 0;
+      if (state.ws) { try { state.ws.onclose = null; state.ws.close(); } catch (_) {} }
       state.connecting = true;
       state.name = name || state.name || 'Rider';
-      state.room = room || state.room || 'PCMC-1';
+      state.room = (room || state.room || 'PCMC-1').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 16) || 'PCMC-1';
+      state._lastConnArgs = { url: url, name: state.name, room: state.room, avatar: avatar || 'male' };
+
       var wsUrl = (url || '').trim();
       if (!wsUrl) {
         if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
@@ -198,23 +244,38 @@
           wsUrl = 'ws://localhost:8080';
         }
       }
+      // Attach ?room= query so cluster hash-routers pin every player in the same room to the same worker!
+      var sep = wsUrl.indexOf('?') >= 0 ? '&' : '?';
+      var routedUrl = wsUrl + sep + 'room=' + encodeURIComponent(state.room);
       try {
-        var ws = new WebSocket(wsUrl);
+        var ws = new WebSocket(routedUrl);
         state.ws = ws;
         ws.onopen = function() {
+          state._retryCount = 0;
+          state.reconnecting = false;
           send({
             type: 'join',
             name: state.name,
             room: state.room,
             avatar: avatar || 'male',
-            sessionToken: state.sessionToken
+            sessionToken: state.sessionToken,
+            compact: true
           });
+          clearInterval(state._pingTimer);
+          state._pingTimer = setInterval(function() {
+            if (state.connected) {
+              state._pingSentAt = performance.now();
+              send({ type: 'ping' });
+            }
+          }, 5000);
         };
         ws.onmessage = handleMessage;
         ws.onclose = function() {
+          clearInterval(state._pingTimer);
           state.connected = false;
           state.connecting = false;
-          emitUpdate();
+          if (!state.manualDisconnect) scheduleReconnect();
+          else emitUpdate();
         };
         ws.onerror = function() {
           state.connected = false;
@@ -229,16 +290,31 @@
     }
 
     function disconnect() {
+      state.manualDisconnect = true;
+      state.reconnecting = false;
+      clearTimeout(state._retryTimer);
+      clearInterval(state._pingTimer);
       if (state.ws) { try { state.ws.close(); } catch (_) {} state.ws = null; }
       state.connected = false;
+      state.connecting = false;
       Object.keys(state.remotes).forEach(removeRemote);
       emitUpdate();
     }
 
+    window.addEventListener('beforeunload', function() {
+      if (state.ws && state.ws.readyState === 1) {
+        try { state.ws.close(1000, 'unload'); } catch (_) {}
+      }
+    });
+
     function sendInput(payload) {
-      if (!state.connected) return;
+      if (!state.connected || document.hidden) return;
       var now = performance.now();
-      if (now - state.lastSendAt < 32) return; // 30 Hz client uplink
+      if (now - state.lastSendAt < 32) return; // 30 Hz max uplink
+      // Delta culling: skip identical idle packets unless 1 Hz keepalive elapsed
+      var sig = payload.x.toFixed(2) + '|' + payload.y.toFixed(2) + '|' + payload.z.toFixed(2) + '|' + payload.yaw.toFixed(2) + '|' + payload.zone + '|' + payload.anim + '|' + (payload.sit ? 1 : 0) + '|' + (payload.phone ? 1 : 0);
+      if (sig === state._lastSig && (now - state.lastSendAt) < 1000) return;
+      state._lastSig = sig;
       state.lastSendAt = now;
       state.seq++;
       payload.type = 'input';
@@ -318,6 +394,8 @@
     return {
       get connected() { return state.connected; },
       get connecting() { return state.connecting; },
+      get reconnecting() { return !!state.reconnecting; },
+      get pingMs() { return state.pingMs || 0; },
       get id() { return state.id; },
       get name() { return state.name; },
       get color() { return state.color; },

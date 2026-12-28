@@ -1069,105 +1069,69 @@
       if (!p.under) {
         var nowSecT = performance.now() * 0.001;
         cityRoot.position.z = -Math.floor(vx / 360) * 360;
-        lampGlowMat.emissiveIntensity = 0.08 + p.nightAmt * 1.8;
-        winGlowMat.emissiveIntensity = 0.05 + p.nightAmt * 1.1;
-        uplightMat.emissiveIntensity = 0.15 + p.nightAmt * 1.5;
+        var eLamp = 0.08 + p.nightAmt * 1.8;
+        if (Math.abs(lampGlowMat.emissiveIntensity - eLamp) > 0.02) {
+          lampGlowMat.emissiveIntensity = eLamp;
+          winGlowMat.emissiveIntensity = 0.05 + p.nightAmt * 1.1;
+          uplightMat.emissiveIntensity = 0.15 + p.nightAmt * 1.5;
+        }
 
-        // Animate garden fountain water jets subtly
+        // Animate garden fountain water jets subtly (only when near PCMC / park!)
         for (var fi = 0; fi < fJets.length; fi++) {
           fJets[fi].scale.y = 0.86 + 0.16 * Math.sin(nowSecT * 5.2 + fi * 1.4);
         }
 
-        // Animate multi-lane ground traffic (seated cleanly on asphalt top y = -13.92!)
-        var ltScale = 0.65 + p.nightAmt * 0.9;
-        headLtMat.color.setHex(p.nightAmt > 0.25 ? 0xfffce0 : 0xeef2f6);
-        tailLtMat.color.setHex(p.nightAmt > 0.25 ? 0xff2828 : 0xb83030);
-        for (var tiV = 0; tiV < trafficItems.length; tiV++) {
-          var v = trafficItems[tiV];
-          var rawZ = v.z0 + v.dirZ * nowSecT * v.spd;
-          var vz = (((rawZ + 360) % 720) + 720) % 720 - 360;
-          dummy.rotation.set(0, 0, 0);
-
-          if (v.kind === 'car') {
-            dummy.position.set(v.laneX, -13.56, vz);
-            dummy.scale.set(1.75, 0.72, 4.1);
-            dummy.updateMatrix();
-            carBodyInst.setMatrixAt(v.ki, dummy.matrix);
-
-            dummy.position.set(v.laneX, -13.00, vz - v.dirZ * 0.22);
-            dummy.scale.set(1.52, 0.56, 2.25);
-            dummy.updateMatrix();
-            carRoofInst.setMatrixAt(v.ki, dummy.matrix);
-
-            dummy.position.set(v.laneX, -13.50, vz + v.dirZ * 2.08);
-            dummy.scale.set(1.38 * ltScale, 0.18, 0.12);
-            dummy.updateMatrix();
-            vehHeadInst.setMatrixAt(v.vi, dummy.matrix);
-
-            dummy.position.set(v.laneX, -13.48, vz - v.dirZ * 2.08);
-            dummy.scale.set(1.34 * ltScale, 0.18, 0.12);
-            dummy.updateMatrix();
-            vehTailInst.setMatrixAt(v.vi, dummy.matrix);
-          } else if (v.kind === 'auto') {
-            dummy.position.set(v.laneX, -13.52, vz);
-            dummy.scale.set(1.26, 0.80, 2.55);
-            dummy.updateMatrix();
-            autoLowInst.setMatrixAt(v.ki, dummy.matrix);
-
-            dummy.position.set(v.laneX, -12.90, vz - v.dirZ * 0.12);
-            dummy.scale.set(1.22, 0.62, 2.15);
-            dummy.updateMatrix();
-            autoTopInst.setMatrixAt(v.ki, dummy.matrix);
-
-            dummy.position.set(v.laneX, -13.39, vz + v.dirZ * 1.30);
-            dummy.scale.set(0.45 * ltScale, 0.18, 0.12);
-            dummy.updateMatrix();
-            vehHeadInst.setMatrixAt(v.vi, dummy.matrix);
-
-            dummy.position.set(v.laneX, -13.42, vz - v.dirZ * 1.30);
-            dummy.scale.set(0.95 * ltScale, 0.16, 0.12);
-            dummy.updateMatrix();
-            vehTailInst.setMatrixAt(v.vi, dummy.matrix);
-          } else if (v.kind === 'bus') {
-            dummy.position.set(v.laneX, -12.495, vz);
-            dummy.scale.set(2.45, 2.85, 9.8);
-            dummy.updateMatrix();
-            busBodyInst.setMatrixAt(v.ki, dummy.matrix);
-
-            dummy.position.set(v.laneX, -13.22, vz + v.dirZ * 4.94);
-            dummy.scale.set(2.05 * ltScale, 0.24, 0.14);
-            dummy.updateMatrix();
-            vehHeadInst.setMatrixAt(v.vi, dummy.matrix);
-
-            dummy.position.set(v.laneX, -13.18, vz - v.dirZ * 4.94);
-            dummy.scale.set(2.05 * ltScale, 0.24, 0.14);
-            dummy.updateMatrix();
-            vehTailInst.setMatrixAt(v.vi, dummy.matrix);
-          } else {
-            dummy.position.set(v.laneX, -13.46, vz);
-            dummy.scale.set(0.55, 0.92, 1.85);
-            dummy.updateMatrix();
-            bikeInst.setMatrixAt(v.ki, dummy.matrix);
-
-            dummy.position.set(v.laneX, -13.33, vz + v.dirZ * 0.96);
-            dummy.scale.set(0.26 * ltScale, 0.16, 0.10);
-            dummy.updateMatrix();
-            vehHeadInst.setMatrixAt(v.vi, dummy.matrix);
-
-            dummy.position.set(v.laneX, -13.36, vz - v.dirZ * 0.96);
-            dummy.scale.set(0.22 * ltScale, 0.14, 0.10);
-            dummy.updateMatrix();
-            vehTailInst.setMatrixAt(v.vi, dummy.matrix);
+        // Zero-trig direct Float32Array instance matrix updates, throttled to 30 Hz (massive CPU + GPU savings!)
+        if (nowSecT - (updateWorld._lastTraf || 0) >= 0.032) {
+          updateWorld._lastTraf = nowSecT;
+          var ltScale = 0.65 + p.nightAmt * 0.9;
+          var isNt = p.nightAmt > 0.25;
+          if (updateWorld._isNt !== isNt) {
+            updateWorld._isNt = isNt;
+            headLtMat.color.setHex(isNt ? 0xfffce0 : 0xeef2f6);
+            tailLtMat.color.setHex(isNt ? 0xff2828 : 0xb83030);
           }
+          var writeTRS = function(inst, idx, x, y, z, sx, sy, sz) {
+            var a = inst.instanceMatrix.array, o = idx * 16;
+            a[o] = sx; a[o+1] = 0;  a[o+2] = 0;  a[o+3] = 0;
+            a[o+4] = 0;  a[o+5] = sy; a[o+6] = 0;  a[o+7] = 0;
+            a[o+8] = 0;  a[o+9] = 0;  a[o+10] = sz; a[o+11] = 0;
+            a[o+12] = x; a[o+13] = y; a[o+14] = z; a[o+15] = 1;
+          };
+          for (var tiV = 0; tiV < trafficItems.length; tiV++) {
+            var v = trafficItems[tiV];
+            var rawZ = v.z0 + v.dirZ * nowSecT * v.spd;
+            var vz = (((rawZ + 360) % 720) + 720) % 720 - 360;
+
+            if (v.kind === 'car') {
+              writeTRS(carBodyInst, v.ki, v.laneX, -13.56, vz, 1.75, 0.72, 4.1);
+              writeTRS(carRoofInst, v.ki, v.laneX, -13.00, vz - v.dirZ * 0.22, 1.52, 0.56, 2.25);
+              writeTRS(vehHeadInst, v.vi, v.laneX, -13.50, vz + v.dirZ * 2.08, 1.38 * ltScale, 0.18, 0.12);
+              writeTRS(vehTailInst, v.vi, v.laneX, -13.48, vz - v.dirZ * 2.08, 1.34 * ltScale, 0.18, 0.12);
+            } else if (v.kind === 'auto') {
+              writeTRS(autoLowInst, v.ki, v.laneX, -13.52, vz, 1.26, 0.80, 2.55);
+              writeTRS(autoTopInst, v.ki, v.laneX, -12.90, vz - v.dirZ * 0.12, 1.22, 0.62, 2.15);
+              writeTRS(vehHeadInst, v.vi, v.laneX, -13.39, vz + v.dirZ * 1.30, 0.45 * ltScale, 0.18, 0.12);
+              writeTRS(vehTailInst, v.vi, v.laneX, -13.42, vz - v.dirZ * 1.30, 0.95 * ltScale, 0.16, 0.12);
+            } else if (v.kind === 'bus') {
+              writeTRS(busBodyInst, v.ki, v.laneX, -12.495, vz, 2.45, 2.85, 9.8);
+              writeTRS(vehHeadInst, v.vi, v.laneX, -13.22, vz + v.dirZ * 4.94, 2.05 * ltScale, 0.24, 0.14);
+              writeTRS(vehTailInst, v.vi, v.laneX, -13.18, vz - v.dirZ * 4.94, 2.05 * ltScale, 0.24, 0.14);
+            } else {
+              writeTRS(bikeInst, v.ki, v.laneX, -13.46, vz, 0.55, 0.92, 1.85);
+              writeTRS(vehHeadInst, v.vi, v.laneX, -13.33, vz + v.dirZ * 0.96, 0.26 * ltScale, 0.16, 0.10);
+              writeTRS(vehTailInst, v.vi, v.laneX, -13.36, vz - v.dirZ * 0.96, 0.22 * ltScale, 0.14, 0.10);
+            }
+          }
+          carBodyInst.instanceMatrix.needsUpdate = true;
+          carRoofInst.instanceMatrix.needsUpdate = true;
+          autoLowInst.instanceMatrix.needsUpdate = true;
+          autoTopInst.instanceMatrix.needsUpdate = true;
+          busBodyInst.instanceMatrix.needsUpdate = true;
+          bikeInst.instanceMatrix.needsUpdate = true;
+          vehHeadInst.instanceMatrix.needsUpdate = true;
+          vehTailInst.instanceMatrix.needsUpdate = true;
         }
-        carBodyInst.instanceMatrix.needsUpdate = true;
-        carRoofInst.instanceMatrix.needsUpdate = true;
-        autoLowInst.instanceMatrix.needsUpdate = true;
-        autoTopInst.instanceMatrix.needsUpdate = true;
-        busBodyInst.instanceMatrix.needsUpdate = true;
-        bikeInst.instanceMatrix.needsUpdate = true;
-        vehHeadInst.instanceMatrix.needsUpdate = true;
-        vehTailInst.instanceMatrix.needsUpdate = true;
       }
 
       tunRoot.visible = p.under;
@@ -1249,14 +1213,15 @@
       if (raining) {
         var rT = performance.now() * 0.001;
         rainInst.position.set(p.camX || 0, 0, -(p.vx || 0));
+        var rArr = rainInst.instanceMatrix.array;
         for (var rI = 0; rI < rainCount; rI++) {
           var rd = rainSeeds[rI];
           var ry = 18 - ((rT * 19 + rd.o) % 34);
-          dummy.rotation.set(0, 0, 0.06);
-          dummy.position.set(rd.x, ry, rd.z);
-          dummy.scale.set(0.025, 0.85, 0.025);
-          dummy.updateMatrix();
-          rainInst.setMatrixAt(rI, dummy.matrix);
+          var ro = rI * 16;
+          rArr[ro] = 0.025;    rArr[ro+1] = 0.0015; rArr[ro+2] = 0;     rArr[ro+3] = 0;
+          rArr[ro+4] = -0.051; rArr[ro+5] = 0.848;  rArr[ro+6] = 0;     rArr[ro+7] = 0;
+          rArr[ro+8] = 0;      rArr[ro+9] = 0;      rArr[ro+10] = 0.025; rArr[ro+11] = 0;
+          rArr[ro+12] = rd.x;  rArr[ro+13] = ry;    rArr[ro+14] = rd.z;  rArr[ro+15] = 1;
         }
         rainInst.instanceMatrix.needsUpdate = true;
       }

@@ -443,18 +443,21 @@
       openMetroModal(S.lineKey, S.dir);
     };
 
-    // Build Rail Dots only when line changes
+    // Build Rail Dots only when line changes (cached to eliminate querySelectorAll in HUD loop!)
     var lastRailLine = '';
+    var railDots = [];
     function rebuildRailDots() {
       var key = S.lineKey + '|' + S.dir;
       if (lastRailLine === key) return;
       lastRailLine = key;
       railEl.innerHTML = '';
+      railDots = [];
       S.stations.forEach(function(_, i) {
         var d = document.createElement('div');
         d.className = 'rail-dot';
         d.style.left = (i / Math.max(1, S.stations.length - 1) * 100) + '%';
         railEl.appendChild(d);
+        railDots.push(d);
       });
       railEl.appendChild(railFill);
     }
@@ -586,7 +589,7 @@
         if (cache.ldTxt !== ldTxt) { cache.ldTxt = ldTxt; loadValEl.textContent = ldTxt; }
 
         if (S.showFPS) {
-          var fpsTxt = st.fps + ' FPS';
+          var fpsTxt = st.fps + ' FPS' + (st.cpuMs != null ? (' · ' + st.cpuMs + 'ms') : '');
           if (cache.fps !== fpsTxt) {
             cache.fps = fpsTxt;
             fpsBadgeEl.textContent = fpsTxt;
@@ -601,17 +604,36 @@
 
         var pct = (idx / Math.max(1, S.stations.length - 1)) * 100;
         railFill.style.width = pct + '%';
-        var dots = railEl.querySelectorAll('.rail-dot');
-        for (var d = 0; d < dots.length; d++) {
-          dots[d].classList.toggle('done', d < idx);
-          dots[d].classList.toggle('cur', d === idx && S.phase !== 'finished');
+        for (var d = 0; d < railDots.length; d++) {
+          railDots[d].classList.toggle('done', d < idx);
+          railDots[d].classList.toggle('cur', d === idx && S.phase !== 'finished');
         }
 
         if (phoneCard) phoneCard.hidden = true;
       }
     }
 
-    // Multiplayer & PCMC Zone Modal
+    // Parse shareable invite link (?room=PCMC-XXXX&ws=wss://...)
+    function parseInviteParams() {
+      try {
+        var qs = new URLSearchParams(location.search || '');
+        var rCode = (qs.get('room') || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 16);
+        var wsParam = (qs.get('ws') || '').trim();
+        return { room: rCode, ws: wsParam };
+      } catch (_) {
+        return { room: '', ws: '' };
+      }
+    }
+    var inviteParams = parseInviteParams();
+
+    function genRoomCode() {
+      var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      var out = 'PCMC-';
+      for (var i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      return out;
+    }
+
+    // Multiplayer & PCMC Zone Modal (XSS-safe DOM rendering)
     function renderMultiState() {
       if (!multiOverlay) return;
       var net = game.net;
@@ -624,10 +646,21 @@
       if (!net) return;
       if (connBtn) connBtn.textContent = net.connected ? 'Disconnect' : (net.connecting ? 'Connecting…' : 'Connect Server');
       if (stEl) {
-        var cnt = net.connected ? (net.remoteList().length + 1) : 0;
-        stEl.innerHTML = net.connected
-          ? ('Online · Room <b>' + net.room + '</b> · ' + cnt + '/5 players · 30 Hz sync')
-          : 'Offline single-player mode · Run <code>node server/server.js</code> on your laptop for 30 Hz multiplayer.';
+        stEl.innerHTML = '';
+        if (net.connected) {
+          var cnt = net.remoteList().length + 1;
+          stEl.appendChild(document.createTextNode('Online · Room '));
+          var rb = document.createElement('b'); rb.textContent = net.room;
+          stEl.appendChild(rb);
+          stEl.appendChild(document.createTextNode(' · ' + cnt + '/5 players · 30 Hz sync' + (net.pingMs ? (' · ' + net.pingMs + 'ms') : '')));
+        } else if (net.reconnecting) {
+          stEl.textContent = 'Reconnecting with exponential backoff…';
+        } else {
+          stEl.appendChild(document.createTextNode('Offline single-player mode · Run '));
+          var cd = document.createElement('code'); cd.textContent = 'node server/server.js';
+          stEl.appendChild(cd);
+          stEl.appendChild(document.createTextNode(' or connect to a hosted wss:// URL.'));
+        }
       }
       if (pBox) {
         pBox.innerHTML = '';
@@ -675,23 +708,56 @@
       if (!multiWired) {
         multiWired = true;
         var connBtn = document.getElementById('mpConnectBtn');
+        var newRoomBtn = document.getElementById('mpNewRoomBtn');
+        var copyLinkBtn = document.getElementById('mpCopyLinkBtn');
         var respBtn = document.getElementById('mpRespawnBtn');
         var wBtn = document.getElementById('mpWeatherBtn');
         var sendBtn = document.getElementById('mpChatSend');
         var chatInp = document.getElementById('mpChatInp');
+        var roomInp = document.getElementById('mpRoom');
+        var urlInp = document.getElementById('mpUrl');
+        if (inviteParams.room && roomInp) roomInp.value = inviteParams.room;
+        if (inviteParams.ws && urlInp) urlInp.value = inviteParams.ws;
+
+        function doConnect() {
+          var net = game.net;
+          if (!net) return;
+          var nm = (document.getElementById('mpName').value || 'Rider').trim();
+          var rm = ((roomInp && roomInp.value) || 'PCMC-1').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 16) || 'PCMC-1';
+          if (roomInp) roomInp.value = rm;
+          var ur = ((urlInp && urlInp.value) || '').trim();
+          S.playerName = nm;
+          net.connect(ur, nm, rm, S.avatar);
+        }
+
         if (connBtn) connBtn.onclick = function() {
           var net = game.net;
           if (!net) return;
-          if (net.connected) {
-            net.disconnect();
-          } else {
-            var nm = (document.getElementById('mpName').value || 'Rider').trim();
-            var rm = (document.getElementById('mpRoom').value || 'PCMC-1').trim();
-            var ur = (document.getElementById('mpUrl').value || '').trim();
-            S.playerName = nm;
-            net.connect(ur, nm, rm, S.avatar);
-          }
+          if (net.connected || net.reconnecting) net.disconnect();
+          else doConnect();
           renderMultiState();
+        };
+        if (newRoomBtn) newRoomBtn.onclick = function() {
+          var code = genRoomCode();
+          if (roomInp) roomInp.value = code;
+          if (game.net && (game.net.connected || game.net.reconnecting)) game.net.disconnect();
+          doConnect();
+          setMsgSafe('Created private room ' + code + ' — click Copy Invite Link!');
+          renderMultiState();
+        };
+        if (copyLinkBtn) copyLinkBtn.onclick = function() {
+          var rm = ((roomInp && roomInp.value) || 'PCMC-1').trim().toUpperCase();
+          var ur = ((urlInp && urlInp.value) || '').trim();
+          var link = location.origin + location.pathname + '?room=' + encodeURIComponent(rm) + (ur ? ('&ws=' + encodeURIComponent(ur)) : '');
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(link).then(function() {
+              setMsgSafe('Invite link copied: ' + rm + ' (max 5 players)');
+            }).catch(function() {
+              window.prompt('Share this multiplayer invite link:', link);
+            });
+          } else {
+            window.prompt('Share this multiplayer invite link:', link);
+          }
         };
         if (respBtn) respBtn.onclick = function() {
           if (game.respawn) game.respawn();
@@ -729,6 +795,14 @@
         };
       }
       renderMultiState();
+    }
+
+    if (inviteParams.room) {
+      setMsgSafe('Invite link loaded: room ' + inviteParams.room + ' · Click Multi → Connect!');
+      var rField = document.getElementById('mpRoom');
+      if (rField) rField.value = inviteParams.room;
+      var uField = document.getElementById('mpUrl');
+      if (inviteParams.ws && uField) uField.value = inviteParams.ws;
     }
 
     return {

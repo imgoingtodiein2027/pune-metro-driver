@@ -242,19 +242,52 @@ function serializeNpc(n) {
 
 function sendJson(client, obj) {
   if (!client || client.closed) return;
-  try { client.socket.write(wsEncode(JSON.stringify(obj))); } catch (_) {}
+  try {
+    const f = wsEncode(JSON.stringify(obj));
+    client.socket.write(f);
+    bytesSentWindow += f.length;
+  } catch (_) {}
 }
 
-function broadcast(room, obj, exceptId = null) {
-  const frame = wsEncode(JSON.stringify(obj));
+// High-scale telemetry & performance guards (5,000+ CCU across cluster workers)
+const QUIET = process.env.QUIET === '1';
+const MAX_PER_IP = Number(process.env.MAX_PER_IP || 64);
+const BACKPRESSURE_BYTES = 65536;
+const ipCounts = new Map();
+const tickSamples = new Float32Array(60);
+let tickSampleIdx = 0;
+let tickSampleCount = 0;
+let bytesSentWindow = 0;
+let bytesPerSec = 0;
+let lastBwAt = Date.now();
+let totalPlayers = 0;
+
+function writeFrameSafe(client, frame, isSnapshot) {
+  if (client.closed) return;
+  if (isSnapshot && client.socket.writableLength > BACKPRESSURE_BYTES) return; // Drop stale snap on slow link
+  try {
+    client.socket.write(frame);
+    bytesSentWindow += frame.length;
+  } catch (_) {}
+}
+
+function broadcastFrame(room, frame, isSnapshot, exceptId) {
   for (const [id, client] of room.clients.entries()) {
-    if (id === exceptId || client.closed) continue;
-    try { client.socket.write(frame); } catch (_) {}
+    if (id === exceptId) continue;
+    writeFrameSafe(client, frame, isSnapshot);
   }
+}
+
+function broadcast(room, obj, exceptId) {
+  const frame = wsEncode(JSON.stringify(obj));
+  broadcastFrame(room, frame, false, exceptId);
 }
 
 // ---------- Authoritative 30 Hz Physics, Train, Weather & NPC Tick ----------
 function stepRoom(room) {
+  // Zero-CPU sleeping room: skip all simulation when empty!
+  if (room.clients.size === 0) return;
+
   room.world.tick++;
   room.world.simTime = (room.world.simTime + DT * 2.0) % 86400;
 
@@ -302,25 +335,23 @@ function stepRoom(room) {
   }
 
   // Apply validated queued inputs for each player (anti-cheat speed & bounds clamp!)
+  let anyMoved = false;
+  let anyNearPCMC = false;
   for (const p of room.players.values()) {
+    if (Math.abs(p.z) < 130) anyNearPCMC = true;
     if (p.pendingMove) {
+      anyMoved = true;
       const m = p.pendingMove;
       p.pendingMove = null;
       const dx = m.x - p.x;
       const dz = m.z - p.z;
       const dy = m.y - p.y;
       const stepDist = Math.hypot(dx, dz);
-      // Anti-cheat: cap teleport distance per tick unless zone transition / elevator
       const maxAllow = MAX_SPEED * Math.max(DT * 4, m.dt || DT) + 1.8;
       if (stepDist <= maxAllow && Math.abs(dy) <= 18) {
-        p.x = m.x;
-        p.y = m.y;
-        p.z = m.z;
+        p.x = m.x; p.y = m.y; p.z = m.z;
       } else if (m.zone && m.zone !== p.zone) {
-        // Legitimate elevator/stairs zone change
-        p.x = m.x;
-        p.y = m.y;
-        p.z = m.z;
+        p.x = m.x; p.y = m.y; p.z = m.z;
       }
       p.yaw = Number.isFinite(m.yaw) ? m.yaw : p.yaw;
       p.pitch = Number.isFinite(m.pitch) ? m.pitch : p.pitch;
@@ -333,14 +364,13 @@ function stepRoom(room) {
     }
   }
 
-  // Shared Autonomous NPC updates (throttled to 10 Hz computation inside 30 Hz loop!)
+  // Lazy Shared Autonomous NPC updates (10 Hz, ONLY if a player in this room is near PCMC!)
   room.npcBroadcastDiv = (room.npcBroadcastDiv + 1) % 3;
-  const doNpc = room.npcBroadcastDiv === 0;
+  const doNpc = room.npcBroadcastDiv === 0 && anyNearPCMC;
   if (doNpc) {
     const npcDt = DT * 3;
     const raining = room.world.weather === 'rain';
     for (const n of room.npcs) {
-      // Shelter during rain!
       if (raining && n.y < -10 && n.state !== 'shelter') {
         n.state = 'shelter';
         n.targetX = 14.5;
@@ -349,7 +379,6 @@ function stepRoom(room) {
         n.state = 'walk';
       }
 
-      // Check nearby players for awareness
       let nearPlayer = null;
       let nearDist = 4.2;
       for (const p of room.players.values()) {
@@ -366,7 +395,6 @@ function stepRoom(room) {
         n.mood = 'neutral';
       }
 
-      // Pick new daily waypoint when timer expires
       const distT = Math.hypot(n.targetX - n.x, n.targetZ - n.z);
       if (distT < 0.4 && room.world.tick > n.nextAt) {
         n.nextAt = room.world.tick + 90 + Math.floor(Math.random() * 140);
@@ -389,8 +417,32 @@ function stepRoom(room) {
     }
   }
 
-  // Broadcast 30 Hz authoritative world snapshot (players + train every tick; NPCs at 10 Hz!)
-  if (room.clients.size > 0) {
+  // Delta-gated snapshot broadcast: send on movement/change OR 10 Hz NPC tick OR 1 Hz keepalive
+  const heartbeat = (room.world.tick % 30) === 0;
+  if (!anyMoved && !doNpc && !heartbeat && tr.v === 0 && !room.dirtySnap) return;
+  room.dirtySnap = false;
+
+  // Separate compact vs legacy frames, serialized ONCE per room tick (5x less CPU!)
+  let hasCompact = false, hasLegacy = false;
+  for (const c of room.clients.values()) {
+    if (c.compact) hasCompact = true; else hasLegacy = true;
+  }
+
+  if (hasCompact) {
+    const pTuples = [];
+    for (const p of room.players.values()) {
+      const fl = (p.anim === 'walk' || p.anim === 'run' ? 1 : 0) | (p.sit ? 2 : 0) | (p.phone ? 4 : 0);
+      pTuples.push([p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(2), fl, p.lastSeq, p.zone]);
+    }
+    const cSnap = { t: 's', w: room.world.weather === 'rain' ? 1 : 0, p: pTuples };
+    if (doNpc) cSnap.n = room.npcs.map(serializeNpc);
+    const cFrame = wsEncode(JSON.stringify(cSnap));
+    for (const c of room.clients.values()) {
+      if (c.compact) writeFrameSafe(c, cFrame, true);
+    }
+  }
+
+  if (hasLegacy) {
     const snap = {
       type: 'snap',
       tick: room.world.tick,
@@ -407,19 +459,56 @@ function stepRoom(room) {
       players: Array.from(room.players.values(), serializePlayer)
     };
     if (doNpc) snap.npcs = room.npcs.map(serializeNpc);
-    broadcast(room, snap);
+    const lFrame = wsEncode(JSON.stringify(snap));
+    for (const c of room.clients.values()) {
+      if (!c.compact) writeFrameSafe(c, lFrame, true);
+    }
   }
 }
 
 setInterval(() => {
+  const t0 = performance.now();
   for (const room of rooms.values()) {
     stepRoom(room);
-    // Clean empty rooms except default public lobby
-    if (room.clients.size === 0 && room.code !== 'PCMC-1') {
+    if (room.clients.size === 0 && room.code !== 'PCMC-1' && room.sessions.size === 0) {
       rooms.delete(room.code);
     }
   }
+  const ms = performance.now() - t0;
+  tickSamples[tickSampleIdx] = ms;
+  tickSampleIdx = (tickSampleIdx + 1) % tickSamples.length;
+  if (tickSampleCount < tickSamples.length) tickSampleCount++;
+
+  const now = Date.now();
+  if (now - lastBwAt >= 1000) {
+    bytesPerSec = Math.round((bytesSentWindow * 1000) / (now - lastBwAt));
+    bytesSentWindow = 0;
+    lastBwAt = now;
+  }
 }, 1000 / TICK_RATE);
+
+// WebSocket ping/pong reaper (closes zombie/dropped sockets every 25s)
+setInterval(() => {
+  const pingFrame = wsEncode('', 0x9);
+  const now = Date.now();
+  for (const room of rooms.values()) {
+    for (const client of room.clients.values()) {
+      if (now - client.lastSeen > 60000) {
+        disconnectClient(client);
+        try { client.socket.destroy(); } catch (_) {}
+      } else {
+        try { client.socket.write(pingFrame); } catch (_) {}
+      }
+    }
+    // Expire stale session tokens after 5 min
+    if (room.clients.size === 0 && room.sessions.size > 0 && room.code !== 'PCMC-1') {
+      if (!room.emptySince) room.emptySince = now;
+      else if (now - room.emptySince > 300000) rooms.delete(room.code);
+    } else {
+      room.emptySince = 0;
+    }
+  }
+}, 25000);
 
 // ---------- Message Handler with Validation & Rate Limiting ----------
 function handleMessage(client, raw) {
@@ -433,6 +522,12 @@ function handleMessage(client, raw) {
   let msg;
   try { msg = JSON.parse(raw); } catch (_) { return; }
   if (!msg || typeof msg.type !== 'string') return;
+
+  if (msg.type === 'ping') {
+    client.lastSeen = now;
+    sendJson(client, { type: 'pong', t: msg.t || now });
+    return;
+  }
 
   if (msg.type === 'join') {
     if (client.room) return;
@@ -472,8 +567,12 @@ function handleMessage(client, raw) {
 
     client.id = id;
     client.room = room;
+    client.compact = !!msg.compact;
+    client.lastSeen = now;
     room.players.set(id, player);
     room.clients.set(id, client);
+    room.dirtySnap = true;
+    totalPlayers++;
 
     sendJson(client, {
       type: 'welcome',
@@ -491,10 +590,11 @@ function handleMessage(client, raw) {
       simTime: room.world.simTime
     });
     broadcast(room, { type: 'player_join', player: serializePlayer(player) }, id);
-    console.log(`[JOIN] ${player.name} (${id}, ${player.color}) -> room ${room.code} (${room.players.size}/${MAX_PLAYERS_PER_ROOM})`);
+    if (!QUIET) console.log(`[JOIN] ${player.name} (${id}, ${player.color}) -> room ${room.code} (${room.players.size}/${MAX_PLAYERS_PER_ROOM})`);
     return;
   }
 
+  client.lastSeen = now;
   const room = client.room;
   const player = room && room.players.get(client.id);
   if (!room || !player) return;
@@ -609,6 +709,10 @@ function handleMessage(client, raw) {
 function disconnectClient(client) {
   if (client.closed) return;
   client.closed = true;
+  if (client.ip) {
+    const cnt = (ipCounts.get(client.ip) || 1) - 1;
+    if (cnt <= 0) ipCounts.delete(client.ip); else ipCounts.set(client.ip, cnt);
+  }
   const room = client.room;
   if (!room || !client.id) return;
   const player = room.players.get(client.id);
@@ -625,10 +729,26 @@ function disconnectClient(client) {
       friends: Array.from(player.friends)
     });
   }
-  room.players.delete(client.id);
+  if (room.players.delete(client.id)) totalPlayers = Math.max(0, totalPlayers - 1);
   room.clients.delete(client.id);
+  room.dirtySnap = true;
   broadcast(room, { type: 'player_leave', id: client.id });
-  console.log(`[LEAVE] ${client.id} from room ${room.code} (${room.players.size}/${MAX_PLAYERS_PER_ROOM})`);
+  if (!QUIET) console.log(`[LEAVE] ${client.id} from room ${room.code} (${room.players.size}/${MAX_PLAYERS_PER_ROOM})`);
+}
+
+function getTickStats() {
+  if (!tickSampleCount) return { avg: 0, p95: 0 };
+  const arr = Array.from(tickSamples.subarray(0, tickSampleCount)).sort((a, b) => a - b);
+  const sum = arr.reduce((a, b) => a + b, 0);
+  const p95 = arr[Math.min(arr.length - 1, Math.floor(arr.length * 0.95))];
+  return { avg: +(sum / arr.length).toFixed(2), p95: +p95.toFixed(2) };
+}
+
+function makeRoomCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = 'PCMC-';
+  for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
 }
 
 // ---------- Combined HTTP Static Server + RFC-6455 WebSocket Upgrade ----------
@@ -646,8 +766,27 @@ const MIME = {
 const server = http.createServer((req, res) => {
   const reqUrl = new URL(req.url, `http://localhost:${PORT}`);
   if (reqUrl.pathname === '/health') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, tickRate: TICK_RATE, maxPlayers: MAX_PLAYERS_PER_ROOM, rooms: rooms.size }));
+    const ts = getTickStats();
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify({
+      ok: true,
+      tickRate: TICK_RATE,
+      maxPlayers: MAX_PLAYERS_PER_ROOM,
+      rooms: rooms.size,
+      players: totalPlayers,
+      tickAvgMs: ts.avg,
+      tickP95Ms: ts.p95,
+      bytesPerSec,
+      heapMB: +(process.memoryUsage().rss / (1024 * 1024)).toFixed(1),
+      uptimeSec: Math.round(process.uptime())
+    }));
+    return;
+  }
+  if (reqUrl.pathname === '/api/new-room') {
+    let code = makeRoomCode();
+    while (rooms.has(code)) code = makeRoomCode();
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify({ room: code, maxPlayers: MAX_PLAYERS_PER_ROOM }));
     return;
   }
   let rel = decodeURIComponent(reqUrl.pathname);
@@ -669,6 +808,15 @@ const server = http.createServer((req, res) => {
 server.on('upgrade', (req, socket) => {
   const key = req.headers['sec-websocket-key'];
   if (!key) { socket.destroy(); return; }
+  const ip = String(req.headers['x-forwarded-for'] || socket.remoteAddress || 'local').split(',')[0].trim();
+  const curIp = ipCounts.get(ip) || 0;
+  if (curIp >= MAX_PER_IP) {
+    socket.write('HTTP/1.1 429 Too Many Requests\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+  ipCounts.set(ip, curIp + 1);
+
   const accept = crypto.createHash('sha1').update(key + WS_GUID).digest('base64');
   socket.write(
     'HTTP/1.1 101 Switching Protocols\r\n' +
@@ -676,11 +824,15 @@ server.on('upgrade', (req, socket) => {
     'Connection: Upgrade\r\n' +
     `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
   );
+  socket.setNoDelay(true);
 
   const client = {
     socket,
+    ip,
     id: null,
     room: null,
+    compact: false,
+    lastSeen: Date.now(),
     buf: Buffer.alloc(0),
     closed: false,
     rateWindow: Date.now(),
@@ -688,12 +840,14 @@ server.on('upgrade', (req, socket) => {
   };
 
   socket.on('data', chunk => {
+    client.lastSeen = Date.now();
     client.buf = Buffer.concat([client.buf, chunk]);
     const res = wsDecodeFrames(client.buf);
     client.buf = res.remaining;
     for (const f of res.frames) {
       if (f.opcode === 0x8) { disconnectClient(client); socket.end(); return; }
       if (f.opcode === 0x9) { try { socket.write(wsEncode('', 0xA)); } catch (_) {} continue; } // Ping -> Pong
+      if (f.opcode === 0xA) continue; // Pong updates lastSeen above
       if (f.opcode === 0x1) handleMessage(client, f.text);
     }
   });

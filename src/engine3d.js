@@ -5,9 +5,9 @@
   var T = G.THREE;
 
   var QUALITY_PRESETS = {
-    low:      { dpr: 0.85, shadows: false, shadowSize: 512,  maxCrowd: 14, fogFar: 400 },
-    balanced: { dpr: 1.0,  shadows: false, shadowSize: 1024, maxCrowd: 24, fogFar: 520 },
-    high:     { dpr: 1.5,  shadows: true,  shadowSize: 1024, maxCrowd: 36, fogFar: 660 }
+    low:      { dpr: 1.0,  shadows: false, shadowSize: 512,  shadowEvery: 99, maxCrowd: 18, fogFar: 460, exposure: 1.08, clouds: 0.35, aniso: 4 },
+    balanced: { dpr: 1.25, shadows: true,  shadowSize: 1024, shadowEvery: 6,  maxCrowd: 28, fogFar: 580, exposure: 1.07, clouds: 0.72, aniso: 8 },
+    high:     { dpr: 2.0,  shadows: true,  shadowSize: 2048, shadowEvery: 3,  maxCrowd: 36, fogFar: 740, exposure: 1.09, clouds: 1.0,  aniso: 16 }
   };
 
   var quality = 'balanced';
@@ -17,21 +17,25 @@
   var R = new T.WebGLRenderer({
     canvas: canvas,
     antialias: true,
-    powerPreference: 'high-performance'
+    powerPreference: 'high-performance',
+    stencil: false
   });
 
   R.outputEncoding = T.sRGBEncoding;
   R.toneMapping = T.ACESFilmicToneMapping;
-  R.toneMappingExposure = 1.06;
+  R.toneMappingExposure = QUALITY_PRESETS[quality].exposure;
   R.physicallyCorrectLights = false;
   R.shadowMap.enabled = QUALITY_PRESETS[quality].shadows;
   R.shadowMap.type = T.PCFSoftShadowMap;
+  R.shadowMap.autoUpdate = false;
+  R.shadowMap.needsUpdate = true;
+  var _shadowFrame = 0;
 
   var scene = new T.Scene();
   var cam = new T.PerspectiveCamera(58, 16 / 9, 0.14, 920);
 
   scene.background = new T.Color(0xc4daf0);
-  scene.fog = new T.Fog(0xc4daf0, 125, 520);
+  scene.fog = new T.Fog(0xc4daf0, 125, QUALITY_PRESETS[quality].fogFar);
 
   // Selective PMREM Environment Map (applied ONLY to glass, steel & glossy cab mask so FPS stays blazing!)
   var _envTex = null;
@@ -40,17 +44,17 @@
     ec.width = 256; ec.height = 128;
     var g = ec.getContext('2d');
     var gr = g.createLinearGradient(0, 0, 0, 128);
-    gr.addColorStop(0.0, '#4a85d0');
-    gr.addColorStop(0.45, '#d8e8f8');
-    gr.addColorStop(0.50, '#eef3f8');
+    gr.addColorStop(0.0, '#3a78cb');
+    gr.addColorStop(0.42, '#cde2f6');
+    gr.addColorStop(0.50, '#f4f7fb');
     gr.addColorStop(0.55, '#6e7278');
-    gr.addColorStop(1.0, '#2c3038');
+    gr.addColorStop(1.0, '#262b34');
     g.fillStyle = gr;
     g.fillRect(0, 0, 256, 128);
-    g.fillStyle = 'rgba(255,255,255,0.65)';
-    g.fillRect(20, 24, 52, 8);
-    g.fillRect(110, 18, 64, 10);
-    g.fillRect(200, 26, 36, 7);
+    g.fillStyle = 'rgba(255,255,255,0.72)';
+    g.fillRect(20, 22, 56, 9);
+    g.fillRect(108, 16, 70, 11);
+    g.fillRect(198, 25, 42, 8);
 
     var tex = new T.CanvasTexture(ec);
     tex.mapping = T.EquirectangularReflectionMapping;
@@ -70,27 +74,28 @@
 
   var sun = new T.DirectionalLight(0xfff4df, 1.35);
   sun.position.set(42, 78, 32);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.castShadow = QUALITY_PRESETS[quality].shadows;
+  sun.shadow.mapSize.set(QUALITY_PRESETS[quality].shadowSize, QUALITY_PRESETS[quality].shadowSize);
   sun.shadow.camera.near = 5;
   sun.shadow.camera.far = 200;
-  var sd = 52;
+  var sd = 54;
   sun.shadow.camera.left = -sd;
   sun.shadow.camera.right = sd;
   sun.shadow.camera.top = sd;
   sun.shadow.camera.bottom = -sd;
-  sun.shadow.bias = -0.0005;
+  sun.shadow.bias = -0.0004;
   scene.add(sun);
   scene.add(sun.target);
 
-  // Atmospheric Sky Dome Shader
+  // Atmospheric Sky Dome Shader (Mie scatter + drifting volumetric clouds + stars at night)
   var skyUniforms = {
     topColor: { value: new T.Color(0x4b89d4) },
     horColor: { value: new T.Color(0xcde2f3) },
     sunColor: { value: new T.Color(0xfff4d6) },
     sunDir:   { value: new T.Vector3(0.4, 0.65, 0.3).normalize() },
     nightAmt: { value: 0.0 },
-    timeSec:  { value: 0.0 }
+    timeSec:  { value: 0.0 },
+    cloudAmt: { value: QUALITY_PRESETS[quality].clouds }
   };
 
   var skyMat = new T.ShaderMaterial({
@@ -113,22 +118,38 @@
       'uniform vec3 sunDir;',
       'uniform float nightAmt;',
       'uniform float timeSec;',
+      'uniform float cloudAmt;',
       'varying vec3 vWorldPos;',
       'float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453123); }',
+      'float vnoise(vec2 p){',
+      '  vec2 i = floor(p), f = fract(p);',
+      '  f = f * f * (3.0 - 2.0 * f);',
+      '  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);',
+      '}',
       'void main() {',
       '  vec3 d = normalize(vWorldPos);',
       '  float h = clamp(d.y, 0.0, 1.0);',
-      '  vec3 col = mix(horColor, topColor, pow(h, 0.52));',
+      '  vec3 col = mix(horColor, topColor, pow(h, 0.50));',
       '  float sDot = max(dot(d, normalize(sunDir)), 0.0);',
       '  float sunDisc = smoothstep(0.9982, 0.9994, sDot);',
-      '  float sunGlow = pow(sDot, 16.0) * 0.42 * (1.0 - nightAmt * 0.85);',
+      '  float sunGlow = (pow(sDot, 16.0) * 0.42 + pow(sDot, 4.0) * 0.14) * (1.0 - nightAmt * 0.85);',
       '  col += sunColor * (sunDisc * (1.0 - nightAmt * 0.8) + sunGlow);',
+      '  if (cloudAmt > 0.05 && nightAmt < 0.85 && h > 0.06) {',
+      '    vec2 uv = d.xz / (h + 0.22) * 1.45 + vec2(timeSec * 0.008, timeSec * 0.003);',
+      '    float n = vnoise(uv) * 0.62 + vnoise(uv * 2.3 + 4.1) * 0.38;',
+      '    float c = smoothstep(0.54, 0.82, n) * smoothstep(0.06, 0.24, h) * (1.0 - nightAmt * 0.8) * cloudAmt;',
+      '    vec3 cCol = mix(vec3(0.92, 0.94, 0.98), sunColor * 1.08, pow(sDot, 3.0) * 0.55);',
+      '    col = mix(col, cCol, c * 0.58);',
+      '  }',
       '  if (nightAmt > 0.15 && h > 0.08) {',
-      '    vec2 grid = floor(vec2(atan(d.z, d.x) * 90.0, asin(d.y) * 90.0));',
+      '    vec2 sg = vec2(atan(d.z, d.x) * 210.0, asin(d.y) * 210.0);',
+      '    vec2 grid = floor(sg);',
+      '    vec2 gf = fract(sg) - 0.5;',
       '    float st = hash(grid);',
-      '    if (st > 0.991) {',
-      '      float tw = 0.65 + 0.35 * sin(timeSec * 2.5 + st * 90.0);',
-      '      col += vec3(0.85, 0.9, 1.0) * tw * nightAmt * smoothstep(0.08, 0.3, h);',
+      '    if (st > 0.992) {',
+      '      float pt = smoothstep(0.26, 0.0, length(gf));',
+      '      float tw = 0.60 + 0.40 * sin(timeSec * 2.8 + st * 120.0);',
+      '      col += vec3(0.88, 0.93, 1.0) * pt * tw * nightAmt * smoothstep(0.08, 0.28, h);',
       '    }',
       '  }',
       '  gl_FragColor = vec4(col, 1.0);',
@@ -155,12 +176,15 @@
     if (!QUALITY_PRESETS[q]) return;
     quality = q;
     var p = QUALITY_PRESETS[q];
+    R.toneMappingExposure = p.exposure;
     R.shadowMap.enabled = p.shadows;
     sun.castShadow = p.shadows;
+    skyUniforms.cloudAmt.value = p.clouds;
     if (sun.shadow && sun.shadow.mapSize.x !== p.shadowSize) {
       sun.shadow.mapSize.set(p.shadowSize, p.shadowSize);
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
     }
+    R.shadowMap.needsUpdate = p.shadows;
     scene.fog.far = p.fogFar;
     resize();
   }
@@ -404,12 +428,35 @@
     return { nightAmt: night, sunInt: sunI };
   }
 
+  var _lastSunAz = -99999;
   function updateSunAnchor(targetZ) {
     if (!sun.castShadow) return;
     var az = Math.round(targetZ / 8) * 8;
-    sun.position.set(42, 78, az + 32);
-    sun.target.position.set(-2, 0, az - 10);
-    sun.target.updateMatrixWorld();
+    if (az !== _lastSunAz) {
+      _lastSunAz = az;
+      sun.position.set(42, 78, az + 32);
+      sun.target.position.set(-2, 0, az - 10);
+      sun.target.updateMatrixWorld();
+      R.shadowMap.needsUpdate = true;
+    }
+  }
+
+  function tickShadow() {
+    if (!sun.castShadow) return;
+    var p = QUALITY_PRESETS[quality] || QUALITY_PRESETS.balanced;
+    if (++_shadowFrame >= (p.shadowEvery || 4)) {
+      _shadowFrame = 0;
+      R.shadowMap.needsUpdate = true;
+    }
+  }
+
+  function freezeStatic(root) {
+    if (!root) return;
+    root.traverse(function(obj) {
+      if (obj.userData && obj.userData.dynamic) return;
+      obj.updateMatrix();
+      obj.matrixAutoUpdate = false;
+    });
   }
 
   function precompileShaders() {
@@ -432,6 +479,8 @@
     drawPuneMetroLogo: drawPuneMetroLogo,
     updateSky: updateSky,
     updateSunAnchor: updateSunAnchor,
+    tickShadow: tickShadow,
+    freezeStatic: freezeStatic,
     precompileShaders: precompileShaders,
     getEnvMap: function() { return _envTex; },
     setQuality: setQuality,
