@@ -1,13 +1,15 @@
-// ---------- High-Graphic 3D Engine: PMREM Environment Reflections, Shader Precompile, Butter-Smooth Damping ----------
+// ---------- High-Graphic 3D Engine: Ultra/Cinematic Tiers, GI Rig, SSAO, FXAA/TAA+RCAS, Dynamic Texture Streaming & Auto VRAM Scaler ----------
 (function(G) {
   "use strict";
 
   var T = G.THREE;
 
   var QUALITY_PRESETS = {
-    low:      { dpr: 1.0,  shadows: false, shadowSize: 512,  shadowEvery: 99, maxCrowd: 18, fogFar: 460, exposure: 1.08, clouds: 0.35, aniso: 4 },
-    balanced: { dpr: 1.25, shadows: true,  shadowSize: 1024, shadowEvery: 6,  maxCrowd: 28, fogFar: 580, exposure: 1.07, clouds: 0.72, aniso: 8 },
-    high:     { dpr: 2.0,  shadows: true,  shadowSize: 2048, shadowEvery: 3,  maxCrowd: 36, fogFar: 740, exposure: 1.09, clouds: 1.0,  aniso: 16 }
+    low:       { label: 'Low',       dpr: 1.0,  resScale: 0.85, shadows: false, shadowSize: 512,  shadowEvery: 99, maxCrowd: 18, fogFar: 680,  exposure: 1.08, clouds: 0.35, aniso: 4,  gi: 0.25, ao: 0.00, aa: 'off',      aaMode: 0, bloom: 0.00, texPoolMB: 32,  texRes: 128 },
+    balanced:  { label: 'Balanced',  dpr: 1.25, resScale: 1.00, shadows: true,  shadowSize: 1024, shadowEvery: 6,  maxCrowd: 28, fogFar: 920,  exposure: 1.07, clouds: 0.72, aniso: 8,  gi: 0.55, ao: 0.18, aa: 'fxaa',     aaMode: 1, bloom: 0.00, texPoolMB: 64,  texRes: 256 },
+    high:      { label: 'High',      dpr: 1.75, resScale: 1.00, shadows: true,  shadowSize: 2048, shadowEvery: 3,  maxCrowd: 36, fogFar: 1250, exposure: 1.08, clouds: 1.00, aniso: 16, gi: 0.85, ao: 0.42, aa: 'fxaa',     aaMode: 1, bloom: 0.12, texPoolMB: 128, texRes: 256 },
+    ultra:     { label: 'Ultra',     dpr: 2.0,  resScale: 1.00, shadows: true,  shadowSize: 4096, shadowEvery: 2,  maxCrowd: 48, fogFar: 1650, exposure: 1.06, clouds: 1.00, aniso: 16, gi: 1.00, ao: 0.70, aa: 'taa_cas',  aaMode: 2, bloom: 0.20, texPoolMB: 256, texRes: 512 },
+    cinematic: { label: 'Cinematic', dpr: 2.0,  resScale: 1.12, shadows: true,  shadowSize: 4096, shadowEvery: 1,  maxCrowd: 60, fogFar: 2100, exposure: 1.05, clouds: 1.00, aniso: 16, gi: 1.22, ao: 0.88, aa: 'ssaa_taa', aaMode: 3, bloom: 0.28, texPoolMB: 384, texRes: 512 }
   };
 
   var quality = 'balanced';
@@ -18,8 +20,13 @@
     canvas: canvas,
     antialias: true,
     powerPreference: 'high-performance',
-    stencil: false
+    stencil: false,
+    preserveDrawingBuffer: false
   });
+
+  var maxTexSize = (R.capabilities && R.capabilities.maxTextureSize) ? R.capabilities.maxTextureSize : 2048;
+  var isWebGL2 = !!(R.capabilities && R.capabilities.isWebGL2);
+  var hasDepthTex = isWebGL2 || !!R.extensions.get('WEBGL_depth_texture');
 
   R.outputEncoding = T.sRGBEncoding;
   R.toneMapping = T.ACESFilmicToneMapping;
@@ -32,26 +39,70 @@
   var _shadowFrame = 0;
 
   var scene = new T.Scene();
-  var cam = new T.PerspectiveCamera(58, 16 / 9, 0.14, 920);
+  var cam = new T.PerspectiveCamera(58, 16 / 9, 0.14, 2800);
 
   scene.background = new T.Color(0xc4daf0);
-  scene.fog = new T.Fog(0xc4daf0, 125, QUALITY_PRESETS[quality].fogFar);
+  scene.fog = new T.Fog(0xc4daf0, 145, QUALITY_PRESETS[quality].fogFar);
 
-  // Selective PMREM Environment Map (applied ONLY to glass, steel & glossy cab mask so FPS stays blazing!)
+  // Detect GPU renderer string heuristically for automatic VRAM budget default
+  var _gpuName = 'WebGL GPU';
+  var _autoBudgetMB = 512;
+  (function detectGPU() {
+    try {
+      var gl = R.getContext();
+      var ext = gl.getExtension('WEBGL_debug_renderer_info');
+      if (ext) {
+        _gpuName = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || 'WebGL GPU');
+      }
+      var low = _gpuName.toLowerCase();
+      if (/swiftshader|llvmpipe|software/.test(low)) _autoBudgetMB = 384;
+      else if (/rtx|radeon rx|apple m[1-9]|quadro|arc a7/.test(low)) _autoBudgetMB = 1024;
+      else if (/mali|adreno|powervr|intel|uhd|iris/.test(low)) _autoBudgetMB = 320;
+      else _autoBudgetMB = 512;
+    } catch (_) {}
+  })();
+
+  // Automatic VRAM Budget Scaler state
+  var vramState = {
+    manualBudgetMB: 0, // 0 = auto
+    budgetMB: _autoBudgetMB,
+    usedMB: 0,
+    texPoolMB: 0,
+    shadowMB: 0,
+    fboMB: 0,
+    geomMB: 0,
+    resScale: 1.0,
+    effShadowSize: 1024,
+    effTexRes: 256,
+    effPoolMB: 64,
+    scalerLevel: 0, // 0 = full preset, 1 = slight step-down, 2 = strong step-down, 3 = safe low
+    scaledNote: '',
+    lastCheck: 0,
+    slowStreak: 0
+  };
+
+  function getActiveBudgetMB() {
+    return vramState.manualBudgetMB > 0 ? vramState.manualBudgetMB : _autoBudgetMB;
+  }
+
+  // Selective PMREM Environment Map (applied to glass, steel, glossy cab & human corneas!)
   var _envTex = null;
   function buildEnvMap() {
     var ec = document.createElement('canvas');
     ec.width = 256; ec.height = 128;
     var g = ec.getContext('2d');
     var gr = g.createLinearGradient(0, 0, 0, 128);
-    gr.addColorStop(0.0, '#3a78cb');
-    gr.addColorStop(0.42, '#cde2f6');
-    gr.addColorStop(0.50, '#f4f7fb');
-    gr.addColorStop(0.55, '#6e7278');
-    gr.addColorStop(1.0, '#262b34');
+    gr.addColorStop(0.0, '#2e6ec4');
+    gr.addColorStop(0.36, '#8abef0');
+    gr.addColorStop(0.49, '#f6f9fd');
+    gr.addColorStop(0.53, '#9a8f7e');
+    gr.addColorStop(0.68, '#555b62');
+    gr.addColorStop(1.0, '#202630');
     g.fillStyle = gr;
     g.fillRect(0, 0, 256, 128);
-    g.fillStyle = 'rgba(255,255,255,0.72)';
+    g.fillStyle = 'rgba(255,252,240,0.88)';
+    g.beginPath(); g.arc(178, 30, 9, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.68)';
     g.fillRect(20, 22, 56, 9);
     g.fillRect(108, 16, 70, 11);
     g.fillRect(198, 25, 42, 8);
@@ -68,26 +119,40 @@
   }
   buildEnvMap();
 
-  // Crisp 2-Light Rig (sky/ground hemisphere + directional sun)
-  var hemi = new T.HemisphereLight(0xe8f4ff, 0x706960, 1.15);
+  // Multi-Bounce Global Illumination Light Rig
+  // 1) Sky/ground hemisphere fill
+  var hemi = new T.HemisphereLight(0xe8f4ff, 0x766c5e, 1.05);
   scene.add(hemi);
 
-  var sun = new T.DirectionalLight(0xfff4df, 1.35);
+  // 2) Key directional sun (up to 4096x4096 PCFSoftShadowMap on Ultra/Cinematic!)
+  var sun = new T.DirectionalLight(0xfff4df, 1.32);
   sun.position.set(42, 78, 32);
   sun.castShadow = QUALITY_PRESETS[quality].shadows;
   sun.shadow.mapSize.set(QUALITY_PRESETS[quality].shadowSize, QUALITY_PRESETS[quality].shadowSize);
   sun.shadow.camera.near = 5;
-  sun.shadow.camera.far = 200;
-  var sd = 54;
+  sun.shadow.camera.far = 220;
+  var sd = 64;
   sun.shadow.camera.left = -sd;
   sun.shadow.camera.right = sd;
   sun.shadow.camera.top = sd;
   sun.shadow.camera.bottom = -sd;
-  sun.shadow.bias = -0.0004;
+  sun.shadow.bias = -0.00035;
   scene.add(sun);
   scene.add(sun.target);
 
-  // Atmospheric Sky Dome Shader (Mie scatter + drifting volumetric clouds + stars at night)
+  // 3) GI Warm Ground-Bounce Fill Light (simulates indirect sun scatter off asphalt/concrete)
+  var giBounce = new T.DirectionalLight(0xffdcb8, 0.24);
+  giBounce.position.set(-48, -18, -32);
+  giBounce.castShadow = false;
+  scene.add(giBounce);
+
+  // 4) GI Cool Sky Rim Fill Light (reveals architectural depth & vellus skin silhouette)
+  var giRim = new T.DirectionalLight(0xa6cbff, 0.22);
+  giRim.position.set(-34, 42, -55);
+  giRim.castShadow = false;
+  scene.add(giRim);
+
+  // Atmospheric Sky Dome Shader (Mie scatter + drifting volumetric clouds + pinpoint twinkling stars)
   var skyUniforms = {
     topColor: { value: new T.Color(0x4b89d4) },
     horColor: { value: new T.Color(0xcde2f3) },
@@ -157,37 +222,540 @@
     ].join('\n')
   });
 
-  var skyDome = new T.Mesh(new T.SphereGeometry(760, 20, 12), skyMat);
+  var skyDome = new T.Mesh(new T.SphereGeometry(2350, 24, 14), skyMat);
   skyDome.frustumCulled = false;
   scene.add(skyDome);
 
+  // ---------- Dynamic Texture Streaming Pool (LRU + Distance Priority + Frame-Sliced Upload) ----------
+  var texPool = {
+    entries: {}, // id -> { tex, bytes, res, lastUsed, priority, genFn, onReady, onEvict, pending }
+    queue: [],
+    totalBytes: 0,
+    count: 0,
+    uploadsThisSession: 0,
+    evictions: 0
+  };
+
+  function texBytes(w, h) {
+    return Math.round(w * h * 4 * 1.33); // RGBA + mip chain estimate
+  }
+
+  function evictPoolIfNeeded(budgetBytes) {
+    if (texPool.totalBytes <= budgetBytes) return;
+    var list = [];
+    for (var k in texPool.entries) {
+      var e = texPool.entries[k];
+      if (e.tex) list.push(e);
+    }
+    list.sort(function(a, b) {
+      // Evict lowest priority first, then oldest LRU timestamp
+      if (Math.abs(a.priority - b.priority) > 25) return a.priority - b.priority;
+      return a.lastUsed - b.lastUsed;
+    });
+    for (var i = 0; i < list.length && texPool.totalBytes > budgetBytes * 0.85; i++) {
+      var victim = list[i];
+      if (victim.onEvict) { try { victim.onEvict(victim.tex); } catch (_) {} }
+      if (victim.tex && victim.tex.dispose) victim.tex.dispose();
+      texPool.totalBytes -= victim.bytes;
+      texPool.count = Math.max(0, texPool.count - 1);
+      victim.tex = null;
+      victim.bytes = 0;
+      victim.res = 0;
+      texPool.evictions++;
+    }
+  }
+
+  function registerStreamTex(id, opts) {
+    var existing = texPool.entries[id];
+    if (existing) return existing;
+    var entry = {
+      id: id,
+      tex: null,
+      bytes: 0,
+      res: 0,
+      lastUsed: performance.now(),
+      priority: opts.priority || 50,
+      genFn: opts.genFn,
+      onReady: opts.onReady,
+      onEvict: opts.onEvict,
+      repeatX: opts.repeatX || 1,
+      repeatY: opts.repeatY || 1,
+      pending: false,
+      baseRes: opts.baseRes || 256
+    };
+    texPool.entries[id] = entry;
+    return entry;
+  }
+
+  function requestStreamTex(id, distToCam) {
+    var e = texPool.entries[id];
+    if (!e) return null;
+    e.lastUsed = performance.now();
+    e.priority = Math.max(1, 500 - Math.min(480, distToCam || 0));
+    var targetRes = Math.min(e.baseRes || 512, vramState.effTexRes);
+    if (e.tex && e.res >= targetRes) return e.tex;
+    if (!e.pending) {
+      e.pending = true;
+      texPool.queue.push(e);
+    }
+    return e.tex;
+  }
+
+  function trackDirectTex(id, tex, w, h) {
+    var b = texBytes(w || 128, h || 128);
+    if (texPool.entries[id]) {
+      texPool.totalBytes -= texPool.entries[id].bytes;
+    } else {
+      texPool.count++;
+    }
+    texPool.entries[id] = {
+      id: id, tex: tex, bytes: b, res: Math.max(w || 128, h || 128),
+      lastUsed: performance.now(), priority: 999, staticRef: true, pending: false
+    };
+    texPool.totalBytes += b;
+  }
+
+  function tickTexStream() {
+    var budgetBytes = Math.max(16, vramState.effPoolMB) * 1048576;
+    if (texPool.queue.length) {
+      texPool.queue.sort(function(a, b) { return b.priority - a.priority; });
+      var t0 = performance.now();
+      var done = 0;
+      while (texPool.queue.length && done < 2 && (performance.now() - t0) < 2.2) {
+        var e = texPool.queue.shift();
+        e.pending = false;
+        if (!e.genFn) continue;
+        var res = Math.min(e.baseRes || 512, vramState.effTexRes);
+        if (e.tex && e.res === res) continue;
+        try {
+          var cv = e.genFn(res);
+          var newTex = new T.CanvasTexture(cv);
+          newTex.encoding = T.sRGBEncoding;
+          newTex.anisotropy = Math.min((QUALITY_PRESETS[quality] || QUALITY_PRESETS.balanced).aniso, R.capabilities.getMaxAnisotropy() || 4);
+          if (e.repeatX > 1 || e.repeatY > 1) {
+            newTex.wrapS = newTex.wrapT = T.RepeatWrapping;
+            newTex.repeat.set(e.repeatX, e.repeatY);
+          }
+          if (e.tex) {
+            texPool.totalBytes -= e.bytes;
+            if (e.tex.dispose) e.tex.dispose();
+          } else {
+            texPool.count++;
+          }
+          e.tex = newTex;
+          e.res = res;
+          e.bytes = texBytes(cv.width, cv.height);
+          texPool.totalBytes += e.bytes;
+          texPool.uploadsThisSession++;
+          if (e.onReady) e.onReady(newTex, res);
+        } catch (_) {}
+        done++;
+      }
+    }
+    evictPoolIfNeeded(budgetBytes);
+    vramState.texPoolMB = +(texPool.totalBytes / 1048576).toFixed(1);
+  }
+
+  G.PM_TEX_STREAM = {
+    register: registerStreamTex,
+    request: requestStreamTex,
+    trackDirect: trackDirectTex,
+    tick: tickTexStream,
+    getStats: function() {
+      return {
+        count: texPool.count,
+        mb: +(texPool.totalBytes / 1048576).toFixed(1),
+        poolLimitMB: vramState.effPoolMB,
+        queued: texPool.queue.length,
+        uploads: texPool.uploadsThisSession,
+        evictions: texPool.evictions,
+        targetRes: vramState.effTexRes
+      };
+    }
+  };
+
+  // ---------- Lightweight Screen-Space Post-Processing Pipeline (SSAO + Bloom + FXAA + TAA + RCAS) ----------
+  var postOk = true;
+  var rtScene = null, rtHistA = null, rtHistB = null;
+  var postScene = new T.Scene();
+  var postCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  var histIdx = 0;
+
+  var postUniforms = {
+    tColor:   { value: null },
+    tDepth:   { value: null },
+    tHistory: { value: null },
+    uHasDepth:{ value: 0.0 },
+    uRes:     { value: new T.Vector2(1280, 720) },
+    uAO:      { value: 0.0 },
+    uBloom:   { value: 0.0 },
+    uAAMode:  { value: 0.0 }, // 0=off, 1=FXAA, 2=TAA+CAS, 3=SSAA+TAA+CAS
+    uFirst:   { value: 1.0 },
+    uNear:    { value: 0.14 },
+    uFar:     { value: 2800.0 },
+    uVig:     { value: 0.0 }
+  };
+
+  var postMat = new T.ShaderMaterial({
+    uniforms: postUniforms,
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: [
+      'varying vec2 vUv;',
+      'void main() {',
+      '  vUv = uv;',
+      '  gl_Position = vec4(position.xy, 0.0, 1.0);',
+      '}'
+    ].join('\n'),
+    fragmentShader: [
+      'uniform sampler2D tColor;',
+      'uniform sampler2D tDepth;',
+      'uniform sampler2D tHistory;',
+      'uniform float uHasDepth;',
+      'uniform vec2 uRes;',
+      'uniform float uAO;',
+      'uniform float uBloom;',
+      'uniform float uAAMode;',
+      'uniform float uFirst;',
+      'uniform float uNear;',
+      'uniform float uFar;',
+      'uniform float uVig;',
+      'varying vec2 vUv;',
+      'float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }',
+      'float linDepth(float d) {',
+      '  float z = d * 2.0 - 1.0;',
+      '  return (2.0 * uNear * uFar) / max(0.0001, (uFar + uNear - z * (uFar - uNear)));',
+      '}',
+      'vec3 sampleFXAA(vec2 uv, vec2 px) {',
+      '  vec3 cM = texture2D(tColor, uv).rgb;',
+      '  float lM = luma(cM);',
+      '  float lNW = luma(texture2D(tColor, uv + vec2(-1.0, -1.0) * px).rgb);',
+      '  float lNE = luma(texture2D(tColor, uv + vec2( 1.0, -1.0) * px).rgb);',
+      '  float lSW = luma(texture2D(tColor, uv + vec2(-1.0,  1.0) * px).rgb);',
+      '  float lSE = luma(texture2D(tColor, uv + vec2( 1.0,  1.0) * px).rgb);',
+      '  float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));',
+      '  float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));',
+      '  vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));',
+      '  float dirRed = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);',
+      '  float rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirRed);',
+      '  dir = clamp(dir * rcp, vec2(-6.0), vec2(6.0)) * px;',
+      '  vec3 rA = 0.5 * (texture2D(tColor, uv + dir * (1.0/3.0 - 0.5)).rgb + texture2D(tColor, uv + dir * (2.0/3.0 - 0.5)).rgb);',
+      '  vec3 rB = rA * 0.5 + 0.25 * (texture2D(tColor, uv + dir * -0.5).rgb + texture2D(tColor, uv + dir * 0.5).rgb);',
+      '  float lB = luma(rB);',
+      '  return (lB < lMin || lB > lMax) ? rA : rB;',
+      '}',
+      'void main() {',
+      '  vec2 px = 1.0 / max(uRes, vec2(1.0));',
+      '  vec3 col = (uAAMode >= 0.5) ? sampleFXAA(vUv, px) : texture2D(tColor, vUv).rgb;',
+      '  // Depth-aware SSAO (falls back to micro-luma cavity AO if depth texture unsupported)',
+      '  if (uAO > 0.01) {',
+      '    float ao = 1.0;',
+      '    if (uHasDepth > 0.5) {',
+      '      float dc = linDepth(texture2D(tDepth, vUv).r);',
+      '      if (dc < 180.0) {',
+      '        float occ = 0.0;',
+      '        float rad = clamp(2.6 / max(dc, 1.5), 1.0, 5.5);',
+      '        vec2 offs[8];',
+      '        offs[0] = vec2( 1.0,  0.0); offs[1] = vec2(-1.0,  0.0);',
+      '        offs[2] = vec2( 0.0,  1.0); offs[3] = vec2( 0.0, -1.0);',
+      '        offs[4] = vec2( 0.7,  0.7); offs[5] = vec2(-0.7,  0.7);',
+      '        offs[6] = vec2( 0.7, -0.7); offs[7] = vec2(-0.7, -0.7);',
+      '        for (int i = 0; i < 8; i++) {',
+      '          float ds = linDepth(texture2D(tDepth, vUv + offs[i] * px * rad).r);',
+      '          float diff = dc - ds;',
+      '          if (diff > 0.08 && diff < 3.6) occ += smoothstep(3.6, 0.2, diff);',
+      '        }',
+      '        float fade = 1.0 - smoothstep(90.0, 180.0, dc);',
+      '        ao = 1.0 - clamp((occ / 8.0) * 0.52 * uAO * fade, 0.0, 0.44);',
+      '      }',
+      '    } else {',
+      '      float lm = luma(col);',
+      '      float la = 0.25 * (luma(texture2D(tColor, vUv + vec2(px.x*2.0, 0.0)).rgb) + luma(texture2D(tColor, vUv - vec2(px.x*2.0, 0.0)).rgb) + luma(texture2D(tColor, vUv + vec2(0.0, px.y*2.0)).rgb) + luma(texture2D(tColor, vUv - vec2(0.0, px.y*2.0)).rgb));',
+      '      ao = 1.0 - clamp((la - lm) * 0.85 * uAO, 0.0, 0.22);',
+      '    }',
+      '    col *= ao;',
+      '  }',
+      '  // Subtle bright highlight bloom / GI bounce glow',
+      '  if (uBloom > 0.01) {',
+      '    vec3 bSum = vec3(0.0);',
+      '    vec2 bo[4];',
+      '    bo[0] = vec2(3.5, 2.5); bo[1] = vec2(-3.5, 2.5); bo[2] = vec2(3.5, -2.5); bo[3] = vec2(-3.5, -2.5);',
+      '    for (int i = 0; i < 4; i++) {',
+      '      vec3 s = texture2D(tColor, vUv + bo[i] * px).rgb;',
+      '      bSum += max(s - vec3(0.76), vec3(0.0));',
+      '    }',
+      '    col += bSum * 0.25 * uBloom * 0.65;',
+      '  }',
+      '  // FSR1-inspired RCAS contrast-adaptive sharpening (TAA+CAS & SSAA+TAA)',
+      '  if (uAAMode >= 1.5) {',
+      '    vec3 cN = texture2D(tColor, vUv + vec2(0.0, -px.y)).rgb;',
+      '    vec3 cS = texture2D(tColor, vUv + vec2(0.0,  px.y)).rgb;',
+      '    vec3 cW = texture2D(tColor, vUv + vec2(-px.x, 0.0)).rgb;',
+      '    vec3 cE = texture2D(tColor, vUv + vec2( px.x, 0.0)).rgb;',
+      '    vec3 sharp = col + (col - 0.25 * (cN + cS + cW + cE)) * (uAAMode >= 2.5 ? 0.30 : 0.22);',
+      '    col = clamp(sharp, min(min(cN, cS), min(cW, cE)) * 0.92, max(max(cN, cS), max(cW, cE)) * 1.06 + 0.02);',
+      '  }',
+      '  // Neighborhood-clamped TAA temporal accumulation (anti-shimmer, zero heavy ghosting)',
+      '  if (uAAMode >= 1.5 && uFirst < 0.5) {',
+      '    vec3 prev = texture2D(tHistory, vUv).rgb;',
+      '    vec3 cN2 = texture2D(tColor, vUv + vec2(0.0, -px.y)).rgb;',
+      '    vec3 cS2 = texture2D(tColor, vUv + vec2(0.0,  px.y)).rgb;',
+      '    vec3 cW2 = texture2D(tColor, vUv + vec2(-px.x, 0.0)).rgb;',
+      '    vec3 cE2 = texture2D(tColor, vUv + vec2( px.x, 0.0)).rgb;',
+      '    vec3 mn = min(col, min(min(cN2, cS2), min(cW2, cE2)));',
+      '    vec3 mx = max(col, max(max(cN2, cS2), max(cW2, cE2)));',
+      '    prev = clamp(prev, mn, mx);',
+      '    col = mix(col, prev, uAAMode >= 2.5 ? 0.22 : 0.16);',
+      '  }',
+      '  // Gentle cinematic lens vignette',
+      '  if (uVig > 0.01) {',
+      '    vec2 dv = vUv - 0.5;',
+      '    col *= 1.0 - dot(dv, dv) * uVig;',
+      '  }',
+      '  gl_FragColor = vec4(col, 1.0);',
+      '}'
+    ].join('\n')
+  });
+
+  var postQuad = new T.Mesh(new T.PlaneGeometry(2, 2), postMat);
+  postQuad.frustumCulled = false;
+  postScene.add(postQuad);
+
+  var blitMat = new T.MeshBasicMaterial({ map: null, depthTest: false, depthWrite: false });
+  var blitScene = new T.Scene();
+  blitScene.add(new T.Mesh(new T.PlaneGeometry(2, 2), blitMat));
+
+  var _firstPostFrame = true;
+  function disposeRTs() {
+    if (rtScene) { if (rtScene.depthTexture) rtScene.depthTexture.dispose(); rtScene.dispose(); rtScene = null; }
+    if (rtHistA) { rtHistA.dispose(); rtHistA = null; }
+    if (rtHistB) { rtHistB.dispose(); rtHistB = null; }
+  }
+
+  function ensureRTs(w, h) {
+    var p = QUALITY_PRESETS[quality] || QUALITY_PRESETS.balanced;
+    if (p.aaMode === 0 && p.ao <= 0.01 && p.bloom <= 0.01) {
+      disposeRTs();
+      vramState.fboMB = 0;
+      return;
+    }
+    var rw = Math.max(64, Math.min(maxTexSize, Math.floor(w)));
+    var rh = Math.max(64, Math.min(maxTexSize, Math.floor(h)));
+    if (rtScene && rtScene.width === rw && rtScene.height === rh) return;
+    disposeRTs();
+    try {
+      var opts = {
+        minFilter: T.LinearFilter,
+        magFilter: T.LinearFilter,
+        format: T.RGBAFormat,
+        stencilBuffer: false,
+        depthBuffer: true
+      };
+      rtScene = new T.WebGLRenderTarget(rw, rh, opts);
+      if (hasDepthTex) {
+        var dt = new T.DepthTexture(rw, rh);
+        dt.type = T.UnsignedShortType;
+        rtScene.depthTexture = dt;
+      }
+      if (p.aaMode >= 2) {
+        var ho = { minFilter: T.LinearFilter, magFilter: T.LinearFilter, format: T.RGBAFormat, depthBuffer: false, stencilBuffer: false };
+        rtHistA = new T.WebGLRenderTarget(rw, rh, ho);
+        rtHistB = new T.WebGLRenderTarget(rw, rh, ho);
+      }
+      postUniforms.uRes.value.set(rw, rh);
+      _firstPostFrame = true;
+      var fboBytes = rw * rh * 4 * (hasDepthTex ? 1.5 : 1.0) * (rtHistA ? 3.0 : 1.0);
+      vramState.fboMB = +(fboBytes / 1048576).toFixed(1);
+    } catch (_) {
+      postOk = false;
+      disposeRTs();
+      vramState.fboMB = 0;
+    }
+  }
+
+  function computeEffectiveParams() {
+    var p = QUALITY_PRESETS[quality] || QUALITY_PRESETS.balanced;
+    var lvl = vramState.scalerLevel;
+    var scaleMul = lvl === 0 ? 1.0 : lvl === 1 ? 0.85 : lvl === 2 ? 0.72 : 0.62;
+    var effResScale = Math.max(0.55, +(p.resScale * scaleMul).toFixed(2));
+    var effShadow = p.shadows ? Math.min(maxTexSize, p.shadowSize) : 0;
+    if (lvl === 1 && effShadow > 2048) effShadow = 2048;
+    else if (lvl === 2 && effShadow > 1024) effShadow = 1024;
+    else if (lvl >= 3 && effShadow > 512) effShadow = 512;
+    var effTexRes = p.texRes;
+    if (lvl === 1 && effTexRes > 256) effTexRes = 256;
+    else if (lvl >= 2 && effTexRes > 128) effTexRes = 128;
+    var effPoolMB = Math.max(24, Math.min(getActiveBudgetMB() * 0.62, p.texPoolMB * scaleMul));
+
+    vramState.budgetMB = getActiveBudgetMB();
+    vramState.resScale = effResScale;
+    vramState.effShadowSize = effShadow;
+    vramState.effTexRes = effTexRes;
+    vramState.effPoolMB = Math.round(effPoolMB);
+    vramState.shadowMB = effShadow > 0 ? +((effShadow * effShadow * 4) / 1048576).toFixed(1) : 0;
+    return { p: p, effResScale: effResScale, effShadow: effShadow };
+  }
+
   function resize() {
     var r = shell.getBoundingClientRect();
-    var p = QUALITY_PRESETS[quality] || QUALITY_PRESETS.high;
-    R.setPixelRatio(Math.min(window.devicePixelRatio || 1, p.dpr));
-    R.setSize(Math.max(1, r.width), Math.max(1, r.height), false);
-    cam.aspect = (r.width / Math.max(1, r.height)) || 1.78;
+    var eff = computeEffectiveParams();
+    var w = Math.max(1, r.width);
+    var h = Math.max(1, r.height);
+    var effDpr = Math.min(window.devicePixelRatio || 1, eff.p.dpr) * eff.effResScale;
+    R.setPixelRatio(Math.max(0.5, effDpr));
+    R.setSize(w, h, false);
+    cam.aspect = (w / h) || 1.78;
     cam.updateProjectionMatrix();
+    var bufW = Math.floor(w * Math.max(0.5, effDpr));
+    var bufH = Math.floor(h * Math.max(0.5, effDpr));
+    if (postOk) ensureRTs(bufW, bufH);
   }
   window.addEventListener('resize', resize);
-  resize();
+
+  function applyShadowSize(sz) {
+    if (sz <= 0) {
+      sun.castShadow = false;
+      R.shadowMap.enabled = false;
+      return;
+    }
+    sun.castShadow = true;
+    R.shadowMap.enabled = true;
+    if (sun.shadow && sun.shadow.mapSize.x !== sz) {
+      sun.shadow.mapSize.set(sz, sz);
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+      R.shadowMap.needsUpdate = true;
+    }
+  }
 
   function setQuality(q) {
     if (!QUALITY_PRESETS[q]) return;
     quality = q;
-    var p = QUALITY_PRESETS[q];
+    vramState.scalerLevel = 0;
+    vramState.scaledNote = '';
+    vramState.slowStreak = 0;
+    var eff = computeEffectiveParams();
+    var p = eff.p;
     R.toneMappingExposure = p.exposure;
-    R.shadowMap.enabled = p.shadows;
-    sun.castShadow = p.shadows;
     skyUniforms.cloudAmt.value = p.clouds;
-    if (sun.shadow && sun.shadow.mapSize.x !== p.shadowSize) {
-      sun.shadow.mapSize.set(p.shadowSize, p.shadowSize);
-      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-    }
-    R.shadowMap.needsUpdate = p.shadows;
+    applyShadowSize(eff.effShadow);
     scene.fog.far = p.fogFar;
+    postUniforms.uAO.value = p.ao;
+    postUniforms.uBloom.value = p.bloom;
+    postUniforms.uAAMode.value = p.aaMode;
+    postUniforms.uVig.value = (q === 'cinematic') ? 0.32 : (q === 'ultra' ? 0.14 : 0.0);
+    _firstPostFrame = true;
+    resize();
+    if (p.shadows) R.shadowMap.needsUpdate = true;
+  }
+
+  function setVramBudgetMB(mb) {
+    vramState.manualBudgetMB = Number(mb) || 0;
+    vramState.scalerLevel = 0;
+    vramState.scaledNote = '';
+    var eff = computeEffectiveParams();
+    applyShadowSize(eff.effShadow);
     resize();
   }
+
+  function updateVramAndScale(fps, nowMs) {
+    if (nowMs - vramState.lastCheck < 900) return;
+    vramState.lastCheck = nowMs;
+
+    var info = R.info || {};
+    var mem = info.memory || {};
+    // Heuristic GPU memory estimate (Three.js r128 exposes object counts, not raw GPU bytes)
+    var geomEst = ((mem.geometries || 0) * 0.12);
+    var rawTexEst = Math.max(vramState.texPoolMB, (mem.textures || 0) * 0.45);
+    var totalMB = geomEst + rawTexEst + vramState.shadowMB + vramState.fboMB + 6.0; // +6MB base shaders/PMREM
+    vramState.geomMB = +geomEst.toFixed(1);
+    vramState.usedMB = +totalMB.toFixed(1);
+    vramState.budgetMB = getActiveBudgetMB();
+
+    // Auto-scale DOWN if exceeding 88% of VRAM budget (prevents WebGL OOM crash on Ultra/Cinematic!)
+    var changed = false;
+    if (totalMB > vramState.budgetMB * 0.88 && vramState.scalerLevel < 3) {
+      vramState.scalerLevel++;
+      vramState.scaledNote = 'VRAM auto-scale L' + vramState.scalerLevel;
+      changed = true;
+    } else if (totalMB < vramState.budgetMB * 0.58 && vramState.scalerLevel > 0 && fps > 40) {
+      vramState.scalerLevel--;
+      vramState.scaledNote = vramState.scalerLevel ? ('VRAM auto-scale L' + vramState.scalerLevel) : '';
+      changed = true;
+    } else if (fps < 18 && (quality === 'cinematic' || quality === 'ultra')) {
+      vramState.slowStreak++;
+      // Only downshift after sustained slow frames (prevents knee-jerk drop during tab switch or load spike)
+      if (vramState.slowStreak >= 6 && vramState.scalerLevel < 2 && !/swiftshader|llvmpipe/i.test(_gpuName)) {
+        vramState.scalerLevel++;
+        vramState.scaledNote = 'FPS auto-scale L' + vramState.scalerLevel;
+        vramState.slowStreak = 0;
+        changed = true;
+      }
+    } else {
+      vramState.slowStreak = Math.max(0, vramState.slowStreak - 1);
+    }
+
+    if (changed) {
+      var eff = computeEffectiveParams();
+      applyShadowSize(eff.effShadow);
+      resize();
+      if (G.PM_TEX_STREAM) G.PM_TEX_STREAM.tick();
+    }
+  }
+
+  var _sceneCalls = 0, _sceneTris = 0;
+  function renderFrame() {
+    tickTexStream();
+    var p = QUALITY_PRESETS[quality] || QUALITY_PRESETS.balanced;
+    var usePost = postOk && rtScene && (p.aaMode > 0 || p.ao > 0.01 || p.bloom > 0.01);
+    if (!usePost) {
+      R.setRenderTarget(null);
+      R.render(scene, cam);
+      _sceneCalls = (R.info.render && R.info.render.calls) || 0;
+      _sceneTris = (R.info.render && R.info.render.triangles) || 0;
+      return;
+    }
+    try {
+      R.setRenderTarget(rtScene);
+      R.render(scene, cam);
+      _sceneCalls = (R.info.render && R.info.render.calls) || 0;
+      _sceneTris = (R.info.render && R.info.render.triangles) || 0;
+
+      postUniforms.tColor.value = rtScene.texture;
+      postUniforms.tDepth.value = rtScene.depthTexture || null;
+      postUniforms.uHasDepth.value = rtScene.depthTexture ? 1.0 : 0.0;
+      postUniforms.uAO.value = p.ao;
+      postUniforms.uBloom.value = p.bloom;
+      postUniforms.uAAMode.value = p.aaMode;
+      postUniforms.uFirst.value = _firstPostFrame ? 1.0 : 0.0;
+      postUniforms.uNear.value = cam.near;
+      postUniforms.uFar.value = cam.far;
+
+      if (rtHistA && rtHistB && p.aaMode >= 2) {
+        var readH = histIdx === 0 ? rtHistA : rtHistB;
+        var writeH = histIdx === 0 ? rtHistB : rtHistA;
+        postUniforms.tHistory.value = readH.texture;
+        R.setRenderTarget(writeH);
+        R.render(postScene, postCam);
+        blitMat.map = writeH.texture;
+        R.setRenderTarget(null);
+        R.render(blitScene, postCam);
+        histIdx = 1 - histIdx;
+        _firstPostFrame = false;
+      } else {
+        R.setRenderTarget(null);
+        R.render(postScene, postCam);
+      }
+    } catch (_) {
+      postOk = false;
+      disposeRTs();
+      vramState.fboMB = 0;
+      R.setRenderTarget(null);
+      R.render(scene, cam);
+    }
+  }
+
+  // Initial preset sync
+  setQuality(quality);
 
   // Material & Geometry Cache
   var mats = {};
@@ -324,10 +892,11 @@
       t.wrapS = t.wrapT = T.RepeatWrapping;
       t.repeat.set(repeatX || 1, repeatY || 1);
     }
+    trackDirectTex('cnv_' + w + 'x' + h + '_' + Math.random().toString(36).slice(2, 7), t, w, h);
     return { cnv: c, tex: t, repaint: function() { fn(c.getContext('2d')); t.needsUpdate = true; } };
   }
 
-  // Draw the authentic tricolor circular Pune Metro roundel logo onto any 2D canvas
+  // Authentic tricolor circular Pune Metro roundel logo
   function drawPuneMetroLogo(g, cx, cy, r, showText, txtColor) {
     var cols = ['#f58220', '#1f57a8', '#8a3fae', '#e6308a', '#18b8a8'];
     for (var i = 0; i < cols.length; i++) {
@@ -339,7 +908,6 @@
       g.arc(cx, cy, r * 0.88, a0, a1);
       g.stroke();
     }
-    // Stylized train icon inside ring
     g.fillStyle = txtColor || '#ffffff';
     var w = r * 0.72, h = r * 0.86;
     g.beginPath();
@@ -363,22 +931,23 @@
 
   // Sky Keyframes
   var SKY_KEYS = [
-    [0.0,  0x060914, 0x10182b, 0x0d1424, 0.08, 0.36, 0.12, 1.0],
-    [5.2,  0x080d1d, 0x162038, 0x121a2e, 0.10, 0.40, 0.15, 0.92],
-    [6.3,  0x354d82, 0xf2a56b, 0xe8ad7a, 0.72, 0.74, 0.25, 0.2],
-    [7.8,  0x3878c9, 0xc9dff2, 0xc6dcf0, 1.25, 1.05, 0.55, 0.0],
-    [12.0, 0x2d6ec4, 0xc8e2f6, 0xc8e0f4, 1.40, 1.12, 0.88, 0.0],
-    [16.2, 0x3b7bc8, 0xd1e2ef, 0xccdce8, 1.28, 1.06, 0.52, 0.0],
-    [17.8, 0x454678, 0xee9564, 0xd48b6c, 0.85, 0.78, 0.22, 0.15],
-    [19.1, 0x161c36, 0x3f375c, 0x2a2740, 0.22, 0.48, 0.10, 0.72],
-    [20.4, 0x060914, 0x10182b, 0x0d1424, 0.08, 0.36, 0.10, 1.0],
-    [24.0, 0x060914, 0x10182b, 0x0d1424, 0.08, 0.36, 0.12, 1.0]
+    [0.0,  0x060914, 0x10182b, 0x0d1424, 0.08, 0.34, 0.12, 1.0],
+    [5.2,  0x080d1d, 0x162038, 0x121a2e, 0.10, 0.38, 0.15, 0.92],
+    [6.3,  0x354d82, 0xf2a56b, 0xe8ad7a, 0.72, 0.72, 0.25, 0.2],
+    [7.8,  0x3878c9, 0xc9dff2, 0xc6dcf0, 1.25, 1.00, 0.55, 0.0],
+    [12.0, 0x2d6ec4, 0xc8e2f6, 0xc8e0f4, 1.40, 1.06, 0.88, 0.0],
+    [16.2, 0x3b7bc8, 0xd1e2ef, 0xccdce8, 1.28, 1.02, 0.52, 0.0],
+    [17.8, 0x454678, 0xee9564, 0xd48b6c, 0.85, 0.74, 0.22, 0.15],
+    [19.1, 0x161c36, 0x3f375c, 0x2a2740, 0.22, 0.46, 0.10, 0.72],
+    [20.4, 0x060914, 0x10182b, 0x0d1424, 0.08, 0.34, 0.10, 1.0],
+    [24.0, 0x060914, 0x10182b, 0x0d1424, 0.08, 0.34, 0.12, 1.0]
   ];
   var _c1 = new T.Color(), _c2 = new T.Color(), _cTop = new T.Color(), _cHor = new T.Color(), _cFog = new T.Color();
 
   function updateSky(tSec, under, camPos) {
     skyDome.position.copy(camPos);
     skyUniforms.timeSec.value = performance.now() * 0.001;
+    var p = QUALITY_PRESETS[quality] || QUALITY_PRESETS.balanced;
     if (under) {
       skyDome.visible = false;
       scene.background.setHex(0x0b0c12);
@@ -387,11 +956,12 @@
       scene.fog.far = 210;
       sun.intensity = 0.05;
       hemi.intensity = 0.32;
+      giBounce.intensity = 0.04 * p.gi;
+      giRim.intensity = 0.08 * p.gi;
       return { nightAmt: 1.0, sunInt: 0.05 };
     }
     skyDome.visible = true;
-    var p = QUALITY_PRESETS[quality] || QUALITY_PRESETS.high;
-    scene.fog.near = 125;
+    scene.fog.near = 145;
     scene.fog.far = p.fogFar;
 
     var h = ((tSec / 3600) % 24 + 24) % 24;
@@ -423,19 +993,25 @@
 
     sun.intensity = sunI;
     sun.color.copy(_c1);
-    hemi.intensity = hemiI;
+    hemi.intensity = hemiI * (0.88 + 0.16 * p.gi);
+    // Multi-bounce GI fill lights scale smoothly with preset GI strength
+    giBounce.intensity = (1.0 - night * 0.85) * 0.34 * p.gi;
+    giRim.intensity = (0.28 + night * 0.18) * p.gi;
+    giBounce.color.copy(_c1).lerp(_c2.setHex(0xd4b692), 0.55);
 
     return { nightAmt: night, sunInt: sunI };
   }
 
-  var _lastSunAz = -99999;
-  function updateSunAnchor(targetZ) {
+  var _lastSunAx = -99999, _lastSunAz = -99999;
+  function updateSunAnchor(targetZ, targetX) {
     if (!sun.castShadow) return;
+    var ax = Math.round((targetX || 0) / 8) * 8;
     var az = Math.round(targetZ / 8) * 8;
-    if (az !== _lastSunAz) {
+    if (az !== _lastSunAz || ax !== _lastSunAx) {
       _lastSunAz = az;
-      sun.position.set(42, 78, az + 32);
-      sun.target.position.set(-2, 0, az - 10);
+      _lastSunAx = ax;
+      sun.position.set(ax + 42, 78, az + 32);
+      sun.target.position.set(ax - 2, -6, az - 10);
       sun.target.updateMatrixWorld();
       R.shadowMap.needsUpdate = true;
     }
@@ -463,6 +1039,33 @@
     try { R.compile(scene, cam); } catch (e) {}
   }
 
+  function getRenderStats() {
+    var info = R.info || {};
+    var p = QUALITY_PRESETS[quality] || QUALITY_PRESETS.balanced;
+    return {
+      quality: quality,
+      label: p.label,
+      aa: p.aa.toUpperCase().replace('_', '+'),
+      gi: p.gi > 0.35,
+      ao: p.ao > 0.05 && postOk,
+      bloom: p.bloom > 0.01 && postOk,
+      shadowSize: vramState.effShadowSize,
+      resScalePct: Math.round(vramState.resScale * 100),
+      vramUsedMB: vramState.usedMB,
+      vramBudgetMB: vramState.budgetMB,
+      texPoolMB: vramState.texPoolMB,
+      texPoolCount: texPool.count,
+      texPoolLimitMB: vramState.effPoolMB,
+      scalerLevel: vramState.scalerLevel,
+      scaledNote: vramState.scaledNote,
+      drawCalls: _sceneCalls || (info.render && info.render.calls) || 0,
+      triangles: _sceneTris || (info.render && info.render.triangles) || 0,
+      gpuName: _gpuName,
+      manualBudgetMB: vramState.manualBudgetMB,
+      hasDepthTex: hasDepthTex
+    };
+  }
+
   G.PM_3D = {
     T: T,
     R: R,
@@ -482,10 +1085,15 @@
     tickShadow: tickShadow,
     freezeStatic: freezeStatic,
     precompileShaders: precompileShaders,
+    renderFrame: renderFrame,
+    updateVramAndScale: updateVramAndScale,
+    getRenderStats: getRenderStats,
     getEnvMap: function() { return _envTex; },
     setQuality: setQuality,
+    setVramBudgetMB: setVramBudgetMB,
     getQuality: function() { return quality; },
-    getPreset: function() { return QUALITY_PRESETS[quality] || QUALITY_PRESETS.high; },
+    getPreset: function() { return QUALITY_PRESETS[quality] || QUALITY_PRESETS.balanced; },
+    PRESETS: QUALITY_PRESETS,
     resize: resize
   };
 })(window);

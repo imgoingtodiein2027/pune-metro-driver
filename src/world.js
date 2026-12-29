@@ -173,20 +173,22 @@
       cityRoot.add(m);
     });
 
-    // Distant Pune green Sahyadri hills rim
-    var hillsGeo = new T.CylinderGeometry(510, 540, 72, 36, 1, true);
-    var hPos = hillsGeo.attributes.position;
-    for (var hi = 0; hi < hPos.count; hi++) {
-      var hy = hPos.getY(hi);
-      if (hy > 0) {
-        var ang = Math.atan2(hPos.getZ(hi), hPos.getX(hi));
-        hPos.setY(hi, 18 + Math.sin(ang * 5) * 18 + Math.cos(ang * 11) * 11);
+    // Distant Pune green Sahyadri hills rim (only if PM_OPENWORLD outer 1260m mountain ring isn't loaded)
+    if (!G.PM_OPENWORLD) {
+      var hillsGeo = new T.CylinderGeometry(510, 540, 72, 36, 1, true);
+      var hPos = hillsGeo.attributes.position;
+      for (var hi = 0; hi < hPos.count; hi++) {
+        var hy = hPos.getY(hi);
+        if (hy > 0) {
+          var ang = Math.atan2(hPos.getZ(hi), hPos.getX(hi));
+          hPos.setY(hi, 18 + Math.sin(ang * 5) * 18 + Math.cos(ang * 11) * 11);
+        }
       }
+      hillsGeo.computeVertexNormals();
+      var hills = new T.Mesh(hillsGeo, E.M(0x4c685a, { side: T.BackSide }));
+      hills.position.set(0, -8, 0);
+      cityRoot.add(hills);
     }
-    hillsGeo.computeVertexNormals();
-    var hills = new T.Mesh(hillsGeo, E.M(0x4c685a, { side: T.BackSide }));
-    hills.position.set(0, -8, 0);
-    cityRoot.add(hills);
 
     // Viaduct deck, piers, parapets & warm street lamps
     var vSteps = 44;

@@ -1,0 +1,144 @@
+/* ---------- Universal Mobile Touch HUD (Safe-Area Aware, Left/Right-Handed, Portrait & Landscape) ---------- */
+.mob-hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  --mob-scale: 1;
+  --mob-alpha: 0.78;
+}
+.mob-hud[hidden] { display: none !important; }
+
+.mob-pad-left, .mob-pad-right {
+  position: fixed;
+  bottom: max(116px, env(safe-area-inset-bottom, 116px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+  opacity: var(--mob-alpha);
+  transform-origin: bottom center;
+  z-index: 4;
+}
+.mob-pad-left { left: max(18px, env(safe-area-inset-left, 18px)); align-items: flex-start; }
+.mob-pad-right { right: max(18px, env(safe-area-inset-right, 18px)); align-items: flex-end; }
+.mob-hud.left-handed .mob-pad-left { left: auto; right: max(18px, env(safe-area-inset-right, 18px)); align-items: flex-end; }
+.mob-hud.left-handed .mob-pad-right { right: auto; left: max(18px, env(safe-area-inset-left, 18px)); align-items: flex-start; }
+
+/* Virtual Joystick */
+.mob-joy {
+  pointer-events: auto;
+  touch-action: none;
+  width: calc(116px * var(--mob-scale));
+  height: calc(116px * var(--mob-scale));
+  border-radius: 50%;
+  background: rgba(14, 18, 28, 0.56);
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  position: relative;
+  backdrop-filter: blur(4px);
+}
+.mob-joy-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(48px * var(--mob-scale));
+  height: calc(48px * var(--mob-scale));
+  margin-left: calc(-24px * var(--mob-scale));
+  margin-top: calc(-24px * var(--mob-scale));
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #22d3ee, #0e7490);
+  border: 2px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  transition: transform 0.04s linear;
+}
+
+/* Camera Look Swipe Zone (right half above buttons, behind top HUD and modals) */
+.mob-look-zone {
+  position: fixed;
+  top: max(124px, env(safe-area-inset-top, 124px));
+  right: 0;
+  width: 48vw;
+  bottom: 290px;
+  pointer-events: auto;
+  touch-action: none;
+  z-index: 1;
+}
+.mob-hud.left-handed .mob-look-zone { right: auto; left: 0; }
+
+/* Touch Action Cluster */
+.mob-act-grid {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: calc(7px * var(--mob-scale));
+  pointer-events: none;
+}
+.mob-btn {
+  pointer-events: auto;
+  touch-action: none;
+  border: 1.5px solid rgba(255, 255, 255, 0.30);
+  background: rgba(14, 18, 28, 0.68);
+  color: #f8fafc;
+  border-radius: 50%;
+  width: calc(52px * var(--mob-scale));
+  height: calc(52px * var(--mob-scale));
+  font-size: calc(10.5px * var(--mob-scale));
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.05;
+  padding: 2px;
+  backdrop-filter: blur(4px);
+}
+.mob-btn.active { background: #18b8a8; color: #051614; border-color: #fff; transform: scale(0.94); }
+.mob-btn.primary { background: rgba(138, 63, 174, 0.85); border-color: #e9d5ff; }
+.mob-btn.warn { background: rgba(239, 68, 68, 0.82); border-color: #fecaca; }
+.mob-btn.go { background: rgba(22, 163, 74, 0.84); border-color: #bbf7d0; }
+.mob-btn.pill { border-radius: 16px; width: auto; min-width: calc(64px * var(--mob-scale)); height: calc(40px * var(--mob-scale)); padding: 0 10px; }
+
+/* Top mobile utility strip */
+.mob-top-utils {
+  display: flex;
+  gap: 6px;
+  pointer-events: none;
+}
+
+/* Portrait gentle recommendation badge */
+.mob-rotate-tip {
+  display: none;
+  position: fixed;
+  top: max(58px, env(safe-area-inset-top, 58px));
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(14, 18, 28, 0.88);
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 99px;
+  z-index: 19;
+  pointer-events: none;
+}
+@media (orientation: portrait) and (max-width: 760px) {
+  .mob-rotate-tip { display: block; }
+  .mob-pad-left, .mob-pad-right { bottom: max(92px, env(safe-area-inset-bottom, 92px)); }
+}
+
+/* Notification unread dot on Phone HUD button */
+.hud-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  margin-left: 4px;
+}
+.hud-badge[hidden] { display: none !important; }

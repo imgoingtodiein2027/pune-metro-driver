@@ -16,9 +16,12 @@ JS_FILES = [
     os.path.join(SRC, "npc_ai.js"),
     os.path.join(SRC, "train.js"),
     os.path.join(SRC, "pcmc_city.js"),
+    os.path.join(SRC, "pune_openworld.js"),
+    os.path.join(SRC, "pune_osm_loader.js"),
     os.path.join(SRC, "world.js"),
     os.path.join(SRC, "net.js"),
     os.path.join(SRC, "puneos.js"),
+    os.path.join(SRC, "platform_input.js"),
     os.path.join(SRC, "game.js"),
     os.path.join(SRC, "ui.js"),
 ]
@@ -33,6 +36,8 @@ css = (
     open(os.path.join(SRC, "styles.css"), encoding="utf-8").read()
     + "\n\n"
     + open(os.path.join(SRC, "puneos.css"), encoding="utf-8").read()
+    + "\n\n"
+    + open(os.path.join(SRC, "platform_mobile.css"), encoding="utf-8").read()
 )
 js_bundle = "\n\n".join(open(jf, encoding="utf-8").read() for jf in JS_FILES)
 
@@ -78,13 +83,14 @@ HTML_TEMPLATE = f"""<!doctype html>
               <span class="num" id="sigText">LIM 80</span>
             </div>
             <div class="pa-pill" id="paPill">PA · PURPLE</div>
-            <div class="fps-badge" id="fpsBadge">60 FPS</div>
+            <div class="fps-badge vram-monitor" id="fpsBadge">60 FPS</div>
           </div>
 
           <div class="hud-cluster">
             <button class="hud-btn" id="btnCam" type="button">CAM: CAB</button>
             <button class="hud-btn active" id="btnPA" type="button">PA: ON</button>
-            <button class="hud-btn" id="btnPhone" type="button">Phone</button>
+            <button class="hud-btn" id="btnAtlas" type="button">Atlas</button>
+            <button class="hud-btn" id="btnPhone" type="button">Phone<span class="hud-badge" id="phoneBadge" hidden>0</span></button>
             <button class="hud-btn" id="btnRespawn" type="button">Respawn</button>
             <button class="hud-btn accent2" id="btnMulti" type="button">Multi</button>
             <button class="hud-btn" id="btnMap" type="button">Map</button>
@@ -226,11 +232,11 @@ HTML_TEMPLATE = f"""<!doctype html>
 
       <!-- Quality, Time & Audio Settings Modal -->
       <div class="overlay" id="settingsOverlay" hidden>
-        <div class="panel-card" style="max-width:420px">
+        <div class="panel-card" style="max-width:480px">
           <div class="panel-head">
             <div>
-              <div class="eyebrow">Performance &amp; Environment</div>
-              <h2>Graphics &amp; Simulation</h2>
+              <div class="eyebrow">Performance, VRAM Scaler &amp; Realism</div>
+              <h2>Graphics &amp; Character</h2>
             </div>
             <button class="close-btn" data-close type="button">Close ✕</button>
           </div>
@@ -239,14 +245,32 @@ HTML_TEMPLATE = f"""<!doctype html>
             <div class="seg-group">
               <button class="seg-btn active" data-avatar="male" type="button">Male</button>
               <button class="seg-btn" data-avatar="female" type="button">Female</button>
+              <button class="seg-btn" id="btnFaceZoom" type="button">Face Close-Up</button>
             </div>
           </div>
-          <div class="setting-row">
+          <div class="setting-row" style="flex-wrap:wrap;gap:6px">
+            <span>Skin Melanin Tone</span>
+            <div class="swatch-row" id="melaninSwatches"></div>
+          </div>
+          <div class="setting-row" style="flex-wrap:wrap;gap:6px">
             <span>Graphics Quality</span>
-            <div class="seg-group">
+            <div class="seg-group" style="flex-wrap:wrap">
               <button class="seg-btn" data-qual="low" type="button">Low</button>
               <button class="seg-btn" data-qual="balanced" type="button">Balanced</button>
               <button class="seg-btn" data-qual="high" type="button">High</button>
+              <button class="seg-btn" data-qual="ultra" type="button">Ultra</button>
+              <button class="seg-btn" data-qual="cinematic" type="button">Cinematic</button>
+            </div>
+          </div>
+          <div id="qualDetails" class="muted-text" style="font-size:11px;margin:-4px 0 8px;line-height:1.45">Shadow 1024 · GI Bounce · AO · FXAA · Stream Pool 64 MB</div>
+          <div class="setting-row" style="flex-wrap:wrap;gap:6px">
+            <span>Auto VRAM Budget</span>
+            <div class="seg-group" style="flex-wrap:wrap">
+              <button class="seg-btn" data-vram="0" type="button">Auto</button>
+              <button class="seg-btn" data-vram="256" type="button">256M</button>
+              <button class="seg-btn" data-vram="512" type="button">512M</button>
+              <button class="seg-btn" data-vram="1024" type="button">1G</button>
+              <button class="seg-btn" data-vram="2048" type="button">2G</button>
             </div>
           </div>
           <div class="setting-row">
@@ -276,10 +300,56 @@ HTML_TEMPLATE = f"""<!doctype html>
             <button class="hud-btn active" id="setNpcVoiceBtn" type="button">ON</button>
           </div>
           <div class="setting-row" style="border-bottom:none">
-            <span>FPS Counter</span>
-            <button class="hud-btn" id="setFpsBtn" type="button">HIDDEN</button>
+            <span>FPS / VRAM Monitor</span>
+            <button class="hud-btn active" id="setFpsBtn" type="button">VISIBLE</button>
           </div>
-          <p class="muted-text" style="font-size:11.5px">Keys: W/S or ↑/↓ Power/Brake · A/D Walk · Q/E Notches · C Camera · H Horn · V Wipers · P PuneOS · G Greet NPC · Space Brake</p>
+          <div style="border-top:1px solid rgba(255,255,255,.12);margin:8px 0 6px;padding-top:8px">
+            <div class="eyebrow" style="margin-bottom:4px">Universal Input · PC / Mobile / Gamepad</div>
+            <div class="setting-row" style="flex-wrap:wrap;gap:6px">
+              <span>Input Mode</span>
+              <div class="seg-group" style="flex-wrap:wrap">
+                <button class="seg-btn" data-imode="auto" type="button">Auto</button>
+                <button class="seg-btn" data-imode="pc" type="button">PC</button>
+                <button class="seg-btn" data-imode="mobile" type="button">Mobile</button>
+                <button class="seg-btn" data-imode="gamepad" type="button">Gamepad</button>
+              </div>
+            </div>
+            <div id="inputCapsInfo" class="muted-text" style="font-size:10.5px;margin:-2px 0 6px">Detecting device capabilities…</div>
+            <div id="inputToggles" style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px"></div>
+            <div id="inputSliders" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:10.5px;margin-bottom:6px"></div>
+            <div id="keybindGrid" style="display:flex;flex-wrap:wrap;gap:4px"></div>
+          </div>
+          <p class="muted-text" style="font-size:11px">Note: WebGL uses FXAA / TAA+RCAS sharpening rather than native GPU DLSS/FSR2 plugins. Mobile HUD supports safe-area insets, Portrait menus &amp; Landscape play.</p>
+        </div>
+      </div>
+
+      <!-- Open-World Pune + PCMC Atlas & Asset Registry Modal -->
+      <div class="overlay" id="atlasOverlay" hidden>
+        <div class="panel-card" style="max-width:640px">
+          <div class="panel-head">
+            <div>
+              <div class="eyebrow">Open-World Free Roam · 2560 × 2560 m</div>
+              <h2>Pune &amp; PCMC City Atlas</h2>
+            </div>
+            <button class="close-btn" data-close type="button">Close ✕</button>
+          </div>
+          <div class="btn-row" id="atlasTabs" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">
+            <button class="btn-pill teal" data-atab="zones" type="button">7 Regions</button>
+            <button class="btn-pill" data-atab="landmarks" type="button">18 Landmarks</button>
+            <button class="btn-pill" data-atab="rail" type="button">7 Railway Stns</button>
+            <button class="btn-pill" data-atab="shops" type="button">Shops &amp; Nightlife</button>
+            <button class="btn-pill" data-atab="roads" type="button">Major Roads</button>
+            <button class="btn-pill" data-atab="sources" type="button">OSM &amp; Sources</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+            <label class="hud-btn accent2" style="cursor:pointer">
+              Import OSM JSON
+              <input id="osmFileInp" type="file" accept=".json,.geojson" hidden>
+            </label>
+            <span id="osmImportStatus" class="muted-text" style="font-size:11px">Procedural Pune+PCMC base active · Drop Overpass Turbo .json to overlay real OSM geometry.</span>
+          </div>
+          <div class="scroll-list atlas-grid" id="atlasList" style="max-height:50vh"></div>
+          <p class="muted-text" style="font-size:11px;margin-top:8px">Streamed procedural open world: walk/sprint seamlessly anywhere across districts with Shift+WASD, or click Travel to jump straight to any region, monument, or railway station.</p>
         </div>
       </div>
 

@@ -135,14 +135,16 @@
         holdKey('▶', 'right');
         el(ctrlDock, 'div', 'dock-sep');
         el(ctrlDock, 'button', 'dock-btn', 'Sit / Stand', game.toggleSit);
+        el(ctrlDock, 'button', 'dock-btn', 'Face Zoom', function() { if (game.toggleFaceZoom) game.toggleFaceZoom(); });
         el(ctrlDock, 'button', 'dock-btn', 'PuneOS', function() { if (game.togglePuneOS) game.togglePuneOS(); else S.phone = !S.phone; });
         el(ctrlDock, 'button', 'dock-btn', 'Greet [G]', function() { if (game.greetNPC) game.greetNPC(); });
-        el(ctrlDock, 'button', 'dock-btn', '1st / 3rd', function() { S.fp = !S.fp; });
+        el(ctrlDock, 'button', 'dock-btn', '1st / 3rd', function() { S.faceZoom = false; S.fp = !S.fp; });
+        el(ctrlDock, 'button', 'dock-btn', 'Atlas', openAtlasModal);
         skipWaitBtn = el(ctrlDock, 'button', 'dock-btn highlight', 'Board Next Train', game.skipPlatformWait);
         boardBtn = el(ctrlDock, 'button', 'dock-btn primary', 'Step On Board', function() {
           if (game.inTrain()) game.stepOffTrain(); else game.boardStepIn();
         });
-        el(ctrlDock, 'button', 'dock-btn', 'Drive Cab', function() { game.setCamMode('cab'); });
+        el(ctrlDock, 'button', 'dock-btn', 'Drive Cab', function() { S.faceZoom = false; game.setCamMode('cab'); });
       } else {
         atoBtnEl = el(ctrlDock, 'button', 'dock-btn', S.auto ? 'ATO: ON' : 'MANUAL', function() {
           S.auto = !S.auto;
@@ -163,6 +165,8 @@
     function setMsgSafe(t) { S.msg = t; S.msgTimer = 2.0; }
 
     // Top Bar Actions
+    var btnAtlas = document.getElementById('btnAtlas');
+    var atlasOverlay = document.getElementById('atlasOverlay');
     var btnPhone = document.getElementById('btnPhone');
     var btnRespawn = document.getElementById('btnRespawn');
     var btnMulti = document.getElementById('btnMulti');
@@ -179,6 +183,7 @@
       paPillEl.classList.toggle('speaking', on && speaking);
     });
 
+    if (btnAtlas) btnAtlas.onclick = openAtlasModal;
     if (btnPhone) btnPhone.onclick = function() { if (game.togglePuneOS) game.togglePuneOS(); };
     if (btnRespawn) btnRespawn.onclick = function() { if (game.respawn) game.respawn(); };
     if (btnMulti) btnMulti.onclick = openMultiModal;
@@ -383,9 +388,51 @@
 
     function syncSettingButtons() {
       syncAvatarButtons();
+      var rs = E.getRenderStats ? E.getRenderStats() : null;
+      var faceBtn = document.getElementById('btnFaceZoom');
+      if (faceBtn) {
+        faceBtn.classList.toggle('active', !!S.faceZoom);
+        faceBtn.onclick = function() {
+          if (game.toggleFaceZoom) game.toggleFaceZoom();
+          settingsOverlay.hidden = true;
+          syncSettingButtons();
+        };
+      }
+      var swRow = document.getElementById('melaninSwatches');
+      if (swRow && G.PM_NPC && G.PM_NPC.MELANIN_TONES) {
+        swRow.innerHTML = '';
+        G.PM_NPC.MELANIN_TONES.forEach(function(tone) {
+          var sw = el(swRow, 'button', 'swatch-btn', '');
+          sw.title = tone.label;
+          sw.style.background = tone.hex;
+          sw.classList.toggle('active', String(S.skinTone || '').toLowerCase() === tone.hex.toLowerCase());
+          sw.onclick = function() {
+            if (game.setMelaninTone) game.setMelaninTone(tone.hex);
+            syncSettingButtons();
+          };
+        });
+      }
       document.querySelectorAll('[data-qual]').forEach(function(b) {
         b.classList.toggle('active', b.dataset.qual === E.getQuality());
         b.onclick = function() { E.setQuality(b.dataset.qual); syncSettingButtons(); };
+      });
+      var qd = document.getElementById('qualDetails');
+      if (qd && rs) {
+        qd.textContent = 'Shadow ' + (rs.shadowSize || 'OFF') +
+          ' · GI ' + (rs.gi ? 'ON' : 'Basic') +
+          ' · AO ' + (rs.ao ? 'SSAO' : 'OFF') +
+          ' · AA ' + rs.aa +
+          ' · Pool ' + rs.texPoolLimitMB + ' MB' +
+          ' · Res ' + rs.resScalePct + '%' +
+          (rs.scaledNote ? (' · ' + rs.scaledNote) : '');
+      }
+      document.querySelectorAll('[data-vram]').forEach(function(b) {
+        var cur = rs ? rs.manualBudgetMB : 0;
+        b.classList.toggle('active', Number(b.dataset.vram) === cur);
+        b.onclick = function() {
+          if (E.setVramBudgetMB) E.setVramBudgetMB(Number(b.dataset.vram));
+          syncSettingButtons();
+        };
       });
       document.querySelectorAll('[data-time]').forEach(function(b) {
         b.classList.toggle('active', b.dataset.time === S.timePreset);
@@ -411,6 +458,192 @@
       fpsBtn.textContent = S.showFPS ? 'VISIBLE' : 'HIDDEN';
       fpsBtn.classList.toggle('active', S.showFPS);
       fpsBtn.onclick = function() { S.showFPS = !S.showFPS; fpsBadgeEl.hidden = !S.showFPS; syncSettingButtons(); };
+
+      // Universal Input System Settings (PC / Mobile / Gamepad)
+      var inp = game.inputSys;
+      if (inp) {
+        var ci = document.getElementById('inputCapsInfo');
+        if (ci) {
+          ci.textContent = 'Active: ' + inp.getMode().toUpperCase() +
+            ' · Auto: ' + inp.caps.autoMode.toUpperCase() +
+            ' · Touch: ' + (inp.caps.hasTouch ? 'Yes' : 'No') +
+            ' · Pad: ' + (inp.caps.padConnected ? 'Connected' : 'None') +
+            ' · ' + inp.caps.orientation.toUpperCase() +
+            (inp.caps.memGB ? (' · RAM ~' + inp.caps.memGB + 'GB') : '');
+        }
+        document.querySelectorAll('[data-imode]').forEach(function(b) {
+          b.classList.toggle('active', b.dataset.imode === inp.cfg.modePref);
+          b.onclick = function() { inp.setModePref(b.dataset.imode); syncSettingButtons(); };
+        });
+        var tBox = document.getElementById('inputToggles');
+        if (tBox) {
+          tBox.innerHTML = '';
+          [
+            ['leftHanded',   'Left-Handed'],
+            ['toggleSprint', 'Toggle Sprint'],
+            ['autoRun',      'Auto-Run'],
+            ['invertY',      'Invert Y'],
+            ['haptics',      'Vibration'],
+            ['gyro',         'Gyro Cam']
+          ].forEach(function(item) {
+            var k = item[0];
+            var tb = el(tBox, 'button', 'seg-btn' + (inp.cfg[k] ? ' active' : ''), item[1] + ': ' + (inp.cfg[k] ? 'ON' : 'OFF'), function() {
+              if (k === 'gyro') inp.enableGyro(!inp.cfg.gyro);
+              else { var patch = {}; patch[k] = !inp.cfg[k]; inp.updateCfg(patch); }
+              syncSettingButtons();
+            });
+            tb.style.border = '1px solid rgba(255,255,255,.16)';
+          });
+        }
+        var sBox = document.getElementById('inputSliders');
+        if (sBox) {
+          sBox.innerHTML = '';
+          [
+            ['mouseSens',  'Mouse Sens',  0.3, 2.5, 0.1],
+            ['touchSens',  'Touch Sens',  0.4, 2.5, 0.1],
+            ['btnScale',   'Btn Size',    0.75,1.35,0.05],
+            ['btnOpacity', 'Btn Opacity', 0.35,1.0, 0.05],
+            ['fov',        'Camera FOV',  45,  85,  1]
+          ].forEach(function(sd) {
+            var wrap = el(sBox, 'label', '');
+            wrap.style.cssText = 'display:flex;flex-direction:column;gap:2px';
+            var lbl = el(wrap, 'span', '', sd[1] + ': ' + inp.cfg[sd[0]]);
+            var rng = document.createElement('input');
+            rng.type = 'range'; rng.min = sd[2]; rng.max = sd[3]; rng.step = sd[4]; rng.value = inp.cfg[sd[0]];
+            rng.oninput = function() {
+              var patch = {}; patch[sd[0]] = Number(rng.value);
+              inp.updateCfg(patch);
+              lbl.textContent = sd[1] + ': ' + inp.cfg[sd[0]];
+            };
+            wrap.appendChild(rng);
+          });
+        }
+        var kb = document.getElementById('keybindGrid');
+        if (kb) {
+          kb.innerHTML = '';
+          ['forward','back','left','right','sprint','crouch','jump','interact','phone','map'].forEach(function(act) {
+            var btn = el(kb, 'button', 'seg-btn', act.toUpperCase() + ': ' + (inp.cfg.keys[act] === ' ' ? 'SPACE' : inp.cfg.keys[act].toUpperCase()), function() {
+              btn.textContent = act.toUpperCase() + ': [PRESS KEY]';
+              inp.beginRebind(act, function() { syncSettingButtons(); });
+            });
+            btn.style.cssText = 'border:1px solid rgba(255,255,255,.16);font-size:10px';
+          });
+        }
+      }
+    }
+
+    // Open-World Pune + PCMC Atlas Modal
+    var curAtlasTab = 'zones';
+    function openAtlasModal() {
+      if (!atlasOverlay) return;
+      atlasOverlay.hidden = false;
+      var tabs = document.querySelectorAll('#atlasTabs [data-atab]');
+      tabs.forEach(function(tb) {
+        tb.classList.toggle('teal', tb.dataset.atab === curAtlasTab);
+        tb.onclick = function() { curAtlasTab = tb.dataset.atab; openAtlasModal(); };
+      });
+      var list = document.getElementById('atlasList');
+      if (!list || !G.PM_OPENWORLD) return;
+      list.innerHTML = '';
+      var OW = G.PM_OPENWORLD;
+
+      if (curAtlasTab === 'zones') {
+        OW.ZONES.forEach(function(z) {
+          var card = el(list, 'div', 'atlas-card');
+          el(card, 'b', '', z.name);
+          el(card, 'span', '', z.areas.join(' · '));
+          var foot = el(card, 'div', 'atlas-foot');
+          el(foot, 'span', 'atlas-tag', z.group);
+          el(foot, 'button', 'mm-act drive', 'Travel', function() {
+            atlasOverlay.hidden = true;
+            if (game.teleportTo) game.teleportTo(z.x, z.z, z.name);
+          });
+        });
+      } else if (curAtlasTab === 'landmarks') {
+        OW.LANDMARKS.forEach(function(lm) {
+          var card = el(list, 'div', 'atlas-card');
+          el(card, 'b', '', lm.name);
+          el(card, 'span', '', 'Type: ' + lm.kind.toUpperCase() + ' · (' + Math.round(lm.x) + 'm, ' + Math.round(lm.z) + 'm)');
+          var foot = el(card, 'div', 'atlas-foot');
+          el(foot, 'span', 'atlas-tag', lm.zone);
+          el(foot, 'button', 'mm-act drive', 'Visit', function() {
+            atlasOverlay.hidden = true;
+            if (game.teleportTo) game.teleportTo(lm.x, lm.z - 50, lm.name, Math.PI, -13.93);
+          });
+        });
+      } else if (curAtlasTab === 'rail') {
+        OW.RAIL_STATIONS.forEach(function(rs) {
+          var card = el(list, 'div', 'atlas-card');
+          el(card, 'b', '', rs.name);
+          el(card, 'span', '', 'Broad-Gauge Tracks · Canopy · FOB · LHB Coach');
+          var foot = el(card, 'div', 'atlas-foot');
+          el(foot, 'span', 'atlas-tag', 'Central Railway');
+          el(foot, 'button', 'mm-act drive', 'Visit', function() {
+            atlasOverlay.hidden = true;
+            if (game.teleportTo) game.teleportTo(rs.x + 6.4, rs.z + 18, rs.name, 0.35, -12.85);
+          });
+        });
+      } else if (curAtlasTab === 'shops') {
+        Object.keys(OW.SHOP_CATEGORIES).forEach(function(cat) {
+          var card = el(list, 'div', 'atlas-card');
+          el(card, 'b', '', cat.toUpperCase() + ' SHOPS');
+          el(card, 'span', '', OW.SHOP_CATEGORIES[cat].map(function(it) { return it[0]; }).join(' · '));
+          el(card, 'span', 'atlas-tag', 'Active Streetfront Signs');
+        });
+        var nCard = el(list, 'div', 'atlas-card');
+        el(nCard, 'b', '', 'NIGHTLIFE & ENTERTAINMENT');
+        el(nCard, 'span', '', OW.NIGHTLIFE_NAMES.map(function(it) { return it[0]; }).join(' · '));
+        var nf = el(nCard, 'div', 'atlas-foot');
+        el(nf, 'span', 'atlas-tag', 'Koregaon Park / Balewadi');
+        el(nf, 'button', 'mm-act drive', 'Visit KP', function() {
+          atlasOverlay.hidden = true;
+          if (game.teleportTo) game.teleportTo(330, 420, 'Koregaon Park Nightlife');
+        });
+      } else if (curAtlasTab === 'roads') {
+        OW.MAJOR_ROADS.forEach(function(rd) {
+          var card = el(list, 'div', 'atlas-card');
+          el(card, 'b', '', rd.name);
+          el(card, 'span', '', 'Width ' + rd.w + 'm · Asphalt · Divider · Footpaths');
+          el(card, 'span', 'atlas-tag', 'Arterial Network');
+        });
+      } else if (curAtlasTab === 'sources' && game.osmMobility && game.osmMobility.sources) {
+        game.osmMobility.sources.forEach(function(src) {
+          var card = el(list, 'div', 'atlas-card');
+          el(card, 'b', '', src.name);
+          el(card, 'span', '', src.role);
+          var foot = el(card, 'div', 'atlas-foot');
+          el(foot, 'span', 'atlas-tag', 'Reference');
+          var lk = document.createElement('a');
+          lk.href = src.url;
+          lk.target = '_blank';
+          lk.rel = 'noopener noreferrer';
+          lk.className = 'mm-act';
+          lk.style.textDecoration = 'none';
+          lk.textContent = 'Open';
+          foot.appendChild(lk);
+        });
+      }
+      var osmInp = document.getElementById('osmFileInp');
+      if (osmInp && !osmInp._wired) {
+        osmInp._wired = true;
+        osmInp.addEventListener('change', function(ev) {
+          var file = ev.target.files && ev.target.files[0];
+          var st = document.getElementById('osmImportStatus');
+          if (!file || !game.osmMobility) return;
+          var reader = new FileReader();
+          reader.onload = function() {
+            try {
+              var parsed = JSON.parse(String(reader.result || '{}'));
+              var res = game.osmMobility.importOsmJson(parsed);
+              if (st) st.textContent = 'Loaded OSM: ' + res.buildings + ' buildings, ' + res.roads + ' roads · ' + res.attribution;
+              setMsgSafe('Imported real OSM geometry (' + res.buildings + ' buildings, ' + res.roads + ' roads)');
+            } catch (e) {
+              if (st) st.textContent = 'Invalid JSON file — export raw data (JSON) from Overpass Turbo.';
+            }
+          };
+          reader.readAsText(file);
+        });
+      }
     }
 
     // End-of-Line Motorman Scorecard
@@ -589,11 +822,20 @@
         if (cache.ldTxt !== ldTxt) { cache.ldTxt = ldTxt; loadValEl.textContent = ldTxt; }
 
         if (S.showFPS) {
-          var fpsTxt = st.fps + ' FPS' + (st.cpuMs != null ? (' · ' + st.cpuMs + 'ms') : '');
+          var r = st.renderStats;
+          var ts = st.texStats;
+          var fpsTxt = st.fps + ' FPS · ' + (st.cpuMs != null ? st.cpuMs : 0) + 'ms';
+          if (r) {
+            fpsTxt += ' · ' + r.label.toUpperCase() + ' (' + r.resScalePct + '%)\n' +
+              'VRAM ' + r.vramUsedMB.toFixed(0) + '/' + r.vramBudgetMB + ' MB · Tex ' + (ts ? (ts.count + ' (' + ts.mb.toFixed(1) + 'MB)') : '-') + '\n' +
+              'Shad ' + (r.shadowSize || 'OFF') + ' · ' + r.aa + (r.gi ? ' · GI' : '') + (r.ao ? ' · AO' : '') + ' · ' + r.drawCalls + ' dc' +
+              (r.scaledNote ? (' [' + r.scaledNote + ']') : '') + '\n' +
+              'Zone: ' + (S.curZoneName || 'PCMC');
+          }
           if (cache.fps !== fpsTxt) {
             cache.fps = fpsTxt;
             fpsBadgeEl.textContent = fpsTxt;
-            fpsBadgeEl.style.color = st.fps >= 45 ? '#22c55e' : st.fps >= 28 ? '#ffb020' : '#ef4444';
+            fpsBadgeEl.style.color = st.fps >= 45 ? '#4ade80' : st.fps >= 24 ? '#fbbf24' : '#f87171';
           }
         }
 
@@ -809,7 +1051,8 @@
       syncHUD: syncHUD,
       showEndOverlay: showEndOverlay,
       openMetroModal: openMetroModal,
-      openMultiModal: openMultiModal
+      openMultiModal: openMultiModal,
+      openAtlas: openAtlasModal
     };
   }
 

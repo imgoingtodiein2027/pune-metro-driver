@@ -1,44 +1,66 @@
-// ---------- PuneOS — Interactive Android-Inspired Virtual Smartphone OS (19 Working Apps + Runtime + Store) ----------
+// ---------- PuneOS Mobile 2.0 — Flagship Android-Inspired Virtual Smartphone OS (28 Working Apps + Hardware Controls + Economy) ----------
 (function(G) {
   "use strict";
 
   var D = G.PM_DATA;
 
   function loadStore() {
-    try { return JSON.parse(localStorage.getItem('puneos_v1') || '{}'); } catch (_) { return {}; }
+    try { return JSON.parse(localStorage.getItem('puneos_v2') || '{}'); } catch (_) { return {}; }
   }
   function saveStore(st) {
-    try { localStorage.setItem('puneos_v1', JSON.stringify(st)); } catch (_) {}
+    try { localStorage.setItem('puneos_v2', JSON.stringify(st)); } catch (_) {}
   }
 
   var APPS = [
-    { id: 'tubeplay',   name: 'TubePlay',   icon: '▶',  bg: '#d92626', cat: 'Media',   ver: '2.4', size: 84, pre: true,  perms: ['Audio', 'Network'] },
-    { id: 'search',     name: 'Search',     icon: '🔍', bg: '#2563eb', cat: 'Web',     ver: '4.1', size: 42, pre: true,  perms: ['Network'] },
-    { id: 'browser',    name: 'Browser',    icon: '🌐', bg: '#0ea5e9', cat: 'Web',     ver: '3.0', size: 68, pre: true,  perms: ['Network'] },
-    { id: 'chatgpt',    name: 'GPT Chat',   icon: '💬', bg: '#0f766e', cat: 'AI',      ver: '1.8', size: 32, pre: true,  perms: ['Network'] },
-    { id: 'claude',     name: 'Claude AI',  icon: '✨', bg: '#b45309', cat: 'AI',      ver: '1.5', size: 28, pre: true,  perms: ['Network'] },
-    { id: 'gemini',     name: 'Gemini AI',  icon: '✦',  bg: '#6d28d9', cat: 'AI',      ver: '2.0', size: 30, pre: true,  perms: ['Network'] },
-    { id: 'instalife',  name: 'InstaLife',  icon: '📸', bg: '#db2777', cat: 'Social',  ver: '5.2', size: 96, pre: true,  perms: ['Camera', 'Network'] },
-    { id: 'snappic',    name: 'SnapPic',    icon: '👻', bg: '#eab308', cat: 'Social',  ver: '2.1', size: 54, pre: false, perms: ['Camera'] },
-    { id: 'puneify',    name: 'Puneify',    icon: '🎵', bg: '#16a34a', cat: 'Media',   ver: '3.3', size: 58, pre: true,  perms: ['Audio'] },
-    { id: 'camera',     name: 'Camera',     icon: '📷', bg: '#334155', cat: 'Tools',   ver: '1.9', size: 24, pre: true,  perms: ['Camera', 'Storage'] },
-    { id: 'gallery',    name: 'Gallery',    icon: '🖼',  bg: '#0891b2', cat: 'Media',   ver: '2.0', size: 38, pre: true,  perms: ['Storage'] },
-    { id: 'messages',   name: 'Messages',   icon: '✉️', bg: '#0284c7', cat: 'Social',  ver: '4.0', size: 22, pre: true,  perms: ['Network', 'Contacts'] },
-    { id: 'phone',      name: 'Phone',      icon: '📞', bg: '#15803d', cat: 'Social',  ver: '3.2', size: 18, pre: true,  perms: ['Mic', 'Contacts'] },
-    { id: 'maps',       name: 'Maps',       icon: '🗺',  bg: '#059669', cat: 'Transit', ver: '6.1', size: 74, pre: true,  perms: ['Location'] },
-    { id: 'calendar',   name: 'Calendar',   icon: '📅', bg: '#dc2626', cat: 'Tools',   ver: '2.2', size: 16, pre: true,  perms: ['Storage'] },
-    { id: 'notes',      name: 'Notes',      icon: '📝', bg: '#ca8a04', cat: 'Tools',   ver: '2.5', size: 12, pre: true,  perms: ['Storage'] },
-    { id: 'calculator', name: 'Calc',       icon: '🧮', bg: '#475569', cat: 'Tools',   ver: '1.4', size: 8,  pre: true,  perms: [] },
-    { id: 'settings',   name: 'Settings',   icon: '⚙️', bg: '#3f3f46', cat: 'System',  ver: '1.0', size: 14, pre: true,  perms: ['System'] },
-    { id: 'store',      name: 'Pune Store', icon: '🛍',  bg: '#7c3aed', cat: 'System',  ver: '3.0', size: 36, pre: true,  perms: ['Network', 'Storage'] }
+    { id: 'maps',       name: 'PuneMaps',   icon: '🗺',  bg: '#059669', cat: 'Transit', ver: '6.2', size: 74, pre: true,  perms: ['Location'] },
+    { id: 'metro_qr',   name: 'MetroPass',  icon: '🎫', bg: '#7c3aed', cat: 'Transit', ver: '1.4', size: 18, pre: true,  perms: ['Wallet', 'Camera'] },
+    { id: 'wallet',     name: 'PunePay',    icon: '₹',  bg: '#0284c7', cat: 'Finance', ver: '3.1', size: 32, pre: true,  perms: ['Wallet', 'Camera'] },
+    { id: 'food',       name: 'PuneriEats', icon: '🍛', bg: '#ea580c', cat: 'Life',    ver: '2.6', size: 44, pre: true,  perms: ['Location', 'Wallet'] },
+    { id: 'rides',      name: 'PuneCab',    icon: '🛺', bg: '#ca8a04', cat: 'Transit', ver: '2.0', size: 36, pre: true,  perms: ['Location', 'Wallet'] },
+    { id: 'camera',     name: 'Camera',     icon: '📷', bg: '#334155', cat: 'Media',   ver: '2.4', size: 28, pre: true,  perms: ['Camera', 'Storage'] },
+    { id: 'gallery',    name: 'Gallery',    icon: '🖼',  bg: '#0891b2', cat: 'Media',   ver: '2.1', size: 38, pre: true,  perms: ['Storage'] },
+    { id: 'instalife',  name: 'PuneGram',   icon: '📸', bg: '#db2777', cat: 'Social',  ver: '5.4', size: 96, pre: true,  perms: ['Camera', 'Network'] },
+    { id: 'snappic',    name: 'SnapPulse',  icon: '⚡', bg: '#eab308', cat: 'Social',  ver: '2.2', size: 54, pre: true,  perms: ['Camera'] },
+    { id: 'tubeplay',   name: 'PuneTube',   icon: '▶',  bg: '#dc2626', cat: 'Media',   ver: '2.8', size: 84, pre: true,  perms: ['Audio', 'Network'] },
+    { id: 'puneify',    name: 'Puneify',    icon: '🎵', bg: '#16a34a', cat: 'Media',   ver: '3.6', size: 58, pre: true,  perms: ['Audio', 'BT'] },
+    { id: 'messages',   name: 'Charcha',    icon: '💬', bg: '#15803d', cat: 'Social',  ver: '4.2', size: 26, pre: true,  perms: ['Network', 'Contacts'] },
+    { id: 'phone',      name: 'Phone',      icon: '📞', bg: '#047857', cat: 'Social',  ver: '3.5', size: 18, pre: true,  perms: ['Mic', 'Contacts'] },
+    { id: 'contacts',   name: 'Contacts',   icon: '👥', bg: '#4f46e5', cat: 'Social',  ver: '1.9', size: 14, pre: true,  perms: ['Contacts'] },
+    { id: 'jobs',       name: 'PuneWork',   icon: '💼', bg: '#1e3a8a', cat: 'Life',    ver: '1.6', size: 22, pre: true,  perms: ['Wallet'] },
+    { id: 'property',   name: 'PuneHomes',  icon: '🏠', bg: '#9333ea', cat: 'Life',    ver: '1.5', size: 28, pre: true,  perms: ['Location'] },
+    { id: 'weather',    name: 'Weather',    icon: '🌦',  bg: '#0ea5e9', cat: 'Tools',   ver: '2.0', size: 16, pre: true,  perms: ['Location'] },
+    { id: 'clock',      name: 'Clock',      icon: '⏱',  bg: '#475569', cat: 'Tools',   ver: '2.1', size: 10, pre: true,  perms: [] },
+    { id: 'calculator', name: 'Calc',       icon: '🧮', bg: '#3f3f46', cat: 'Tools',   ver: '1.5', size: 8,  pre: true,  perms: [] },
+    { id: 'notes',      name: 'Notes',      icon: '📝', bg: '#d97706', cat: 'Tools',   ver: '2.6', size: 12, pre: true,  perms: ['Storage'] },
+    { id: 'calendar',   name: 'Calendar',   icon: '📅', bg: '#b91c1c', cat: 'Tools',   ver: '2.2', size: 16, pre: true,  perms: ['Storage'] },
+    { id: 'files',      name: 'Files',      icon: '📁', bg: '#2563eb', cat: 'System',  ver: '1.8', size: 14, pre: true,  perms: ['Storage'] },
+    { id: 'search',     name: 'Search',     icon: '🔍', bg: '#1d4ed8', cat: 'Web',     ver: '4.2', size: 42, pre: true,  perms: ['Network'] },
+    { id: 'browser',    name: 'Browser',    icon: '🌐', bg: '#0284c7', cat: 'Web',     ver: '3.2', size: 68, pre: true,  perms: ['Network'] },
+    { id: 'chatgpt',    name: 'GPT Local',  icon: '🤖', bg: '#0f766e', cat: 'AI',      ver: '2.0', size: 32, pre: true,  perms: ['Network'] },
+    { id: 'claude',     name: 'Claude Loc', icon: '✨', bg: '#b45309', cat: 'AI',      ver: '1.8', size: 28, pre: true,  perms: ['Network'] },
+    { id: 'gemini',     name: 'Gemini Loc', icon: '✦',  bg: '#6d28d9', cat: 'AI',      ver: '2.2', size: 30, pre: true,  perms: ['Network'] },
+    { id: 'settings',   name: 'Settings',   icon: '⚙',  bg: '#3f3f46', cat: 'System',  ver: '2.0', size: 14, pre: true,  perms: ['System'] },
+    { id: 'store',      name: 'Pune Store', icon: '🛍',  bg: '#6d28d9', cat: 'System',  ver: '3.2', size: 36, pre: true,  perms: ['Network', 'Storage'] }
   ];
 
-  // Background Puneify Web Audio Synth Player (independent per player!)
-  var music = { playing: false, track: 0, timer: null, ctx: null, tracks: [
-    { title: 'Lo-Fi Shivajinagar Rain', artist: 'Pune Beats', notes: [261.6, 329.6, 392.0, 493.9] },
-    { title: 'Purple Line Night Ride',  artist: 'Deccan Synth', notes: [220.0, 261.6, 329.6, 392.0] },
-    { title: 'Chai Tapri Acoustic',     artist: 'Pimpri Trio', notes: [293.7, 349.2, 440.0, 523.3] }
-  ]};
+  var NPC_CONTACTS = [
+    { name: 'Aarav Deshmukh', role: 'Software Engineer · Hinjawadi', num: '+91 98220 11204' },
+    { name: 'Priya Kulkarni', role: 'Architect · Deccan Gymkhana', num: '+91 98501 44519' },
+    { name: 'Soham Patil',    role: 'Cafe Owner · Koregaon Park',  num: '+91 97642 30871' },
+    { name: 'Ananya Joshi',   role: 'Student · FC Road',           num: '+91 99230 88412' }
+  ];
+
+  // Background Puneify Web Audio Synth Player (Royalty-free procedural chords, independent per player!)
+  var music = {
+    playing: false, track: 0, shuffle: false, repeat: false, volume: 0.7, output: 'Speaker', timer: null, ctx: null,
+    tracks: [
+      { title: 'Lo-Fi Shivajinagar Rain', artist: 'Pune Beats',   notes: [261.6, 329.6, 392.0, 493.9] },
+      { title: 'Purple Line Night Ride',  artist: 'Deccan Synth', notes: [220.0, 261.6, 329.6, 392.0] },
+      { title: 'Chai Tapri Acoustic',     artist: 'Pimpri Trio',  notes: [293.7, 349.2, 440.0, 523.3] },
+      { title: 'Sinhagad Mist Ambient',   artist: 'Sahyadri Lo',  notes: [196.0, 246.9, 293.7, 392.0] },
+      { title: 'KP Rooftop Sunset',       artist: 'Koregaon FM',  notes: [246.9, 311.1, 370.0, 493.9] }
+    ]
+  };
 
   function toggleMusic() {
     if (music.playing) {
@@ -59,13 +81,45 @@
       var g = music.ctx.createGain();
       osc.type = 'triangle';
       osc.frequency.value = tr.notes[step % tr.notes.length];
-      g.gain.setValueAtTime(0.035, music.ctx.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.0005, music.ctx.currentTime + 0.65);
+      var amp = Math.max(0.002, 0.045 * music.volume);
+      g.gain.setValueAtTime(amp, music.ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0005, music.ctx.currentTime + 0.62);
       osc.connect(g); g.connect(music.ctx.destination);
-      osc.start(); osc.stop(music.ctx.currentTime + 0.7);
+      osc.start(); osc.stop(music.ctx.currentTime + 0.68);
       step++;
-    }, 700);
+      if (step >= 16 && !music.repeat) {
+        step = 0;
+        music.track = music.shuffle ? Math.floor(Math.random() * music.tracks.length) : (music.track + 1) % music.tracks.length;
+      }
+    }, 680);
     return true;
+  }
+
+  function haptic() {
+    try { if (navigator.vibrate) navigator.vibrate(14); } catch (_) {}
+  }
+
+  function drawPseudoQR(cv, text) {
+    var g = cv.getContext('2d');
+    var sz = cv.width;
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, sz, sz);
+    g.fillStyle = '#0f172a';
+    var n = 21, cell = sz / n;
+    function finder(ox, oy) {
+      g.fillRect(ox * cell, oy * cell, 7 * cell, 7 * cell);
+      g.fillStyle = '#fff'; g.fillRect((ox + 1) * cell, (oy + 1) * cell, 5 * cell, 5 * cell);
+      g.fillStyle = '#0f172a'; g.fillRect((ox + 2) * cell, (oy + 2) * cell, 3 * cell, 3 * cell);
+    }
+    finder(0, 0); finder(n - 7, 0); finder(0, n - 7);
+    var seed = 0;
+    for (var i = 0; i < text.length; i++) seed = (seed * 31 + text.charCodeAt(i)) >>> 0;
+    for (var r = 0; r < n; r++) {
+      for (var c = 0; c < n; c++) {
+        if ((r < 8 && c < 8) || (r < 8 && c >= n - 8) || (r >= n - 8 && c < 8)) continue;
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        if ((seed & 3) === 0 || (seed & 3) === 1) g.fillRect(c * cell, r * cell, cell - 0.3, cell - 0.3);
+      }
+    }
   }
 
   function initPuneOS(game, net) {
@@ -73,45 +127,132 @@
     var state = {
       open: false,
       locked: false,
+      pinCode: saved.pinCode || '1234',
+      pinEntry: '',
+      requirePin: !!saved.requirePin,
       shade: false,
       drawer: false,
       recents: false,
+      landscape: false,
+      brightness: saved.brightness != null ? saved.brightness : 100,
+      volume: saved.volume != null ? saved.volume : 70,
+      charging: false,
+      airplane: false,
       light: !!saved.light,
       wifi: saved.wifi !== false,
       bt: saved.bt !== false,
       wall: saved.wall || 'w1',
-      battery: 88,
+      battery: saved.battery != null ? saved.battery : 88,
       activeApp: null,
       openApps: [],
+      toast: '',
+      incomingCall: null,
+      camFront: false,
+      camFlash: false,
+      camZoom: 1,
+      camFilter: 'none',
+      instaTab: 'feed',
+      tubeTab: 'feed',
+      cart: [],
+      orders: saved.orders || [],
+      balance: saved.balance != null ? saved.balance : 12500,
+      txns: saved.txns || [{ t: 'Opening Credit', amt: 12500, kind: 'in' }],
+      activeJob: saved.activeJob || null,
+      tickets: saved.tickets || [],
+      swRunning: false,
+      swStart: 0,
+      swAccum: 0,
       installed: saved.installed || APPS.filter(function(a) { return a.pre; }).map(function(a) { return a.id; }),
-      notes: saved.notes || ['Check PCMC -> Swargate peak timings', 'Try Vaishali dosa near station!'],
+      notes: saved.notes || ['Check PCMC → Swargate peak timings', 'Try Vaishali dosa on FC Road!'],
       photos: saved.photos || [],
-      notifs: saved.notifs || ['Welcome to PuneOS! Open Pune Store to manage apps.'],
+      notifs: saved.notifs || ['Welcome to PuneOS Mobile 2.0! Tap status bar for Quick Settings.'],
       likes: saved.likes || {},
       subs: saved.subs || { 'Maha Metro': true },
-      history: saved.history || [],
       calcExpr: '0',
+      localPosts: saved.localPosts || [
+        { id: 'p_init', author: 'Aarav Deshmukh', color: '#18b8a8', time: '09:15', text: 'Smooth morning ride on Purple Line from PCMC to Shivajinagar!', likes: ['u1'], comments: ['Totally beats traffic!'] }
+      ],
       aiChats: saved.aiChats || {
-        chatgpt: [{ me: false, t: 'Hi! Offline simulated GPT Chat ready. Ask about Pune Metro, PCMC shops, or schedules!' }],
-        claude:  [{ me: false, t: 'Hello! Running offline simulated Claude mode locally (no API key exposed).' }],
-        gemini:  [{ me: false, t: 'Hey! Offline Gemini helper active. Ask about lines, fares, or PCMC landmarks!' }]
+        chatgpt: [{ me: false, t: 'Offline local assistant ready! Ask about any Pune zone, Shaniwar Wada, Metro lines, or PunePay.' }],
+        claude:  [{ me: false, t: 'Offline Claude local simulator (no external API keys exposed).' }],
+        gemini:  [{ me: false, t: 'Offline Gemini local helper active! Try asking about railway stations or nightlife.' }]
       }
     };
 
     var root = document.createElement('div');
-    root.className = 'pos-shell' + (state.light ? ' light' : '');
+    root.className = 'pos-shell';
     root.id = 'puneosShell';
     root.hidden = true;
     document.body.appendChild(root);
 
+    function showToast(txt) {
+      state.toast = txt;
+      haptic();
+      render();
+      setTimeout(function() { if (state.toast === txt) { state.toast = ''; if (state.open) render(); } }, 1800);
+    }
+
     function persist() {
       saveStore({
         light: state.light, wifi: state.wifi, bt: state.bt, wall: state.wall,
-        installed: state.installed, notes: state.notes, photos: state.photos.slice(-8),
-        notifs: state.notifs.slice(-8), likes: state.likes, subs: state.subs,
-        history: state.history.slice(-10), aiChats: state.aiChats
+        brightness: state.brightness, volume: state.volume, battery: state.battery,
+        pinCode: state.pinCode, requirePin: state.requirePin,
+        balance: state.balance, txns: state.txns.slice(0, 15), orders: state.orders.slice(0, 8),
+        activeJob: state.activeJob, tickets: state.tickets.slice(0, 6),
+        installed: state.installed, notes: state.notes, photos: state.photos.slice(0, 8),
+        notifs: state.notifs.slice(0, 10), likes: state.likes, subs: state.subs,
+        localPosts: state.localPosts.slice(0, 12), aiChats: state.aiChats
       });
     }
+
+    function chargeWallet(label, amount, isCredit) {
+      if (!isCredit && state.balance < amount) {
+        showToast('Insufficient PunePay balance!');
+        return false;
+      }
+      state.balance += isCredit ? amount : -amount;
+      state.txns.unshift({ t: label, amt: amount, kind: isCredit ? 'in' : 'out' });
+      state.notifs.unshift((isCredit ? '+₹' : '-₹') + amount + ' · ' + label);
+      persist();
+      return true;
+    }
+
+    var unread = 0;
+    function syncBadge() {
+      var b = document.getElementById('phoneBadge');
+      if (!b) return;
+      b.hidden = unread <= 0;
+      b.textContent = unread > 9 ? '9+' : String(unread);
+    }
+    function pushNotif(msg) {
+      state.notifs.unshift(simClock() + ' · ' + msg);
+      if (state.notifs.length > 16) state.notifs.pop();
+      if (!state.open) { unread++; syncBadge(); }
+      persist();
+    }
+
+    // Persistent Background OS Event & Battery Tick (runs even when phone is tucked away!)
+    var _bgTick = 0;
+    var BG_EVENTS = [
+      'Aarav: Reaching Shivajinagar Metro in 5 min!',
+      'PuneriEats: 20% off Vaishali Dosa near FC Road',
+      'Maha Metro: Purple & Aqua Lines running on schedule',
+      'PuneWeather: Clear Deccan skies ahead'
+    ];
+    setInterval(function() {
+      _bgTick++;
+      if (state.charging && state.battery < 100) {
+        state.battery = Math.min(100, state.battery + 2);
+        persist();
+        if (state.open) render();
+      } else if (!state.charging && state.battery > 5) {
+        state.battery = Math.max(5, state.battery - 0.08);
+        if (Math.round(state.battery) === 20 && _bgTick % 10 === 0) pushNotif('Low battery (20%) — open Settings to plug USB-C charger');
+      }
+      if (_bgTick % 6 === 0 && !state.airplane && game && game.S && game.S.phase !== 'intro') {
+        pushNotif(BG_EVENTS[Math.floor(_bgTick / 6) % BG_EVENTS.length]);
+      }
+    }, 6000);
 
     function simClock() {
       return D.hms(game.getSimSec ? game.getSimSec() : 36000).slice(0, 5);
@@ -121,7 +262,7 @@
       var n = document.createElement(tag);
       if (cls) n.className = cls;
       if (txt != null) n.textContent = txt;
-      if (fn) { n.type = 'button'; n.onclick = fn; }
+      if (fn) { n.type = 'button'; n.onclick = function(ev) { haptic(); fn(ev); }; }
       p.appendChild(n);
       return n;
     }
@@ -146,110 +287,291 @@
 
     function offlineAiReply(kind, q) {
       var ql = q.toLowerCase();
-      if (ql.indexOf('purple') >= 0 || ql.indexOf('pcmc') >= 0 || ql.indexOf('swargate') >= 0)
-        return '[' + kind + ' · Offline] Purple Line 1 runs PCMC ↔ Swargate (13 stations, 6 min peak / 10 min off-peak). Exit via Skywalk to reach Vaishali Cafe & Shree Ganesh Kirana!';
-      if (ql.indexOf('aqua') >= 0 || ql.indexOf('vanaz') >= 0)
-        return '[' + kind + ' · Offline] Aqua Line 2 runs Vanaz ↔ Ramwadi across 16 stations.';
-      if (ql.indexOf('rain') >= 0 || ql.indexOf('weather') >= 0)
-        return '[' + kind + ' · Offline] Weather is currently ' + (game.S.weather || 'clear') + '. Toggle Rain in Quick Settings (tap the top status bar)!';
-      if (ql.indexOf('server') >= 0 || ql.indexOf('multi') >= 0)
-        return '[' + kind + ' · Offline] Run `node server/server.js` for 30 Hz authoritative WebSocket multiplayer (up to 5 players, distinct colors & respawn!).';
-      return '[' + kind + ' · Offline Simulator] Got "' + q.slice(0, 60) + '". Try asking about Purple Line, PCMC shops, rain, or multiplayer!';
+      if (ql.indexOf('purple') >= 0 || ql.indexOf('pcmc') >= 0) return '[' + kind + '] Purple Line 1 runs PCMC ↔ Swargate (13 stations). Use MetroPass QR inside PuneOS to issue a simulated ticket!';
+      if (ql.indexOf('aqua') >= 0 || ql.indexOf('vanaz') >= 0) return '[' + kind + '] Aqua Line 2 runs Vanaz ↔ Ramwadi (16 stations), intersecting at District Court.';
+      if (ql.indexOf('shaniwar') >= 0 || ql.indexOf('landmark') >= 0) return '[' + kind + '] Visit Shaniwar Wada, Dagdusheth Ganpati, Aga Khan Palace, Saras Baug, Parvati Hill & Sinhagad Fort via PuneMaps or Atlas!';
+      if (ql.indexOf('rail') >= 0) return '[' + kind + '] 7 Central Railway stations are modeled: Pune Junction, Shivajinagar, Hadapsar, Khadki, Dapodi, Pimpri, and Chinchwad.';
+      if (ql.indexOf('night') >= 0 || ql.indexOf('club') >= 0) return '[' + kind + '] Check Koregaon Park & Balewadi High Street for breweries, lounges, bowling, and multiplex cinemas.';
+      if (ql.indexOf('wallet') >= 0 || ql.indexOf('money') >= 0) return '[' + kind + '] Current PunePay balance: ₹' + state.balance + '. Earn more in PuneWork Jobs!';
+      return '[' + kind + ' · Offline] "' + q.slice(0, 52) + '" — Ask about Pune zones, landmarks, Metro, railways, nightlife, or PunePay!';
     }
 
     function renderAppBody(app, body) {
-      if (app.id === 'calculator') {
-        var disp = el(body, 'div', 'pos-card', state.calcExpr);
-        disp.style.fontSize = '24px'; disp.style.fontWeight = '800'; disp.style.textAlign = 'right';
-        var grid = el(body, 'div', 'pos-calc-grid');
-        ['7','8','9','/','4','5','6','*','1','2','3','-','C','0','=','+'].forEach(function(ch) {
-          el(grid, 'button', 'pos-calc-btn' + ('/*-+='.indexOf(ch) >= 0 ? ' op' : ''), ch, function() {
-            if (ch === 'C') state.calcExpr = '0';
-            else if (ch === '=') {
-              try {
-                if (/^[0-9+\-*/.() ]+$/.test(state.calcExpr)) {
-                  state.calcExpr = String(Function('"use strict";return (' + state.calcExpr + ')')());
-                }
-              } catch (_) { state.calcExpr = 'Err'; }
-            } else {
-              state.calcExpr = state.calcExpr === '0' ? ch : state.calcExpr + ch;
-            }
-            render();
-          });
+      if (app.id === 'maps') {
+        var sInp = el(body, 'input', 'pos-input'); sInp.placeholder = 'Search Pune zones, landmarks, stations…';
+        var mc = el(body, 'canvas'); mc.width = 276; mc.height = 175;
+        mc.style.width = '100%'; mc.style.borderRadius = '10px'; mc.style.background = '#0a1420';
+        var mg = mc.getContext('2d');
+        function drawMiniMap() {
+          mg.fillStyle = '#0d1926'; mg.fillRect(0, 0, 276, 175);
+          // Grid
+          mg.strokeStyle = 'rgba(255,255,255,0.06)'; mg.lineWidth = 1;
+          for (var gx = 0; gx < 276; gx += 28) { mg.beginPath(); mg.moveTo(gx, 0); mg.lineTo(gx, 175); mg.stroke(); }
+          for (var gy = 0; gy < 175; gy += 28) { mg.beginPath(); mg.moveTo(0, gy); mg.lineTo(276, gy); mg.stroke(); }
+          function mapPt(x, z) { return [138 + x * 0.115, 76 + z * 0.082]; }
+          // Metro corridors
+          mg.strokeStyle = '#9b59d0'; mg.lineWidth = 2.5;
+          mg.beginPath(); var p1 = mapPt(0, 0), p2 = mapPt(0, 720); mg.moveTo(p1[0], p1[1]); mg.lineTo(p2[0], p2[1]); mg.stroke();
+          mg.strokeStyle = '#00bcd4';
+          mg.beginPath(); var a1 = mapPt(-210, 420), a2 = mapPt(570, 420); mg.moveTo(a1[0], a1[1]); mg.lineTo(a2[0], a2[1]); mg.stroke();
+          // Landmarks
+          if (G.PM_OPENWORLD) {
+            mg.fillStyle = '#facc15';
+            G.PM_OPENWORLD.LANDMARKS.forEach(function(lm) {
+              var lp = mapPt(lm.x, lm.z);
+              mg.beginPath(); mg.arc(lp[0], lp[1], 2.2, 0, Math.PI * 2); mg.fill();
+            });
+          }
+          // Live Player GPS dot
+          var pp = mapPt(game.S.px || 0, game.S.pz || 0);
+          mg.fillStyle = '#22d3ee'; mg.beginPath(); mg.arc(pp[0], pp[1], 4.5, 0, Math.PI * 2); mg.fill();
+          mg.strokeStyle = '#fff'; mg.lineWidth = 1.5; mg.stroke();
+        }
+        drawMiniMap();
+        var listBox = el(body, 'div'); listBox.style.display = 'flex'; listBox.style.flexDirection = 'column'; listBox.style.gap = '4px';
+        function fillPlaces() {
+          listBox.innerHTML = '';
+          var q = sInp.value.trim().toLowerCase();
+          var targets = [];
+          if (G.PM_OPENWORLD) {
+            G.PM_OPENWORLD.LANDMARKS.forEach(function(l) { targets.push({ name: l.name, sub: l.zone, x: l.x, z: l.z - 38 }); });
+            G.PM_OPENWORLD.RAIL_STATIONS.forEach(function(r) { targets.push({ name: r.name, sub: 'Railway', x: r.x + 12, z: r.z + 18 }); });
+            G.PM_OPENWORLD.ZONES.forEach(function(z) { targets.push({ name: z.name, sub: z.group, x: z.x, z: z.z }); });
+          }
+          targets.filter(function(t) { return !q || t.name.toLowerCase().indexOf(q) >= 0 || t.sub.toLowerCase().indexOf(q) >= 0; })
+            .slice(0, 8).forEach(function(t) {
+              var c = el(listBox, 'div', 'pos-card');
+              c.style.display = 'flex'; c.style.justifyContent = 'space-between'; c.style.alignItems = 'center';
+              var info = el(c, 'div');
+              el(info, 'div', '', t.name).style.fontWeight = '700';
+              el(info, 'div', '', t.sub).style.opacity = '0.68';
+              el(c, 'button', 'pos-btn teal', 'Go', function() {
+                if (game.teleportTo) game.teleportTo(t.x, t.z, t.name);
+                drawMiniMap(); showToast('Navigating to ' + t.name);
+              });
+            });
+        }
+        sInp.oninput = fillPlaces; fillPlaces();
+      } else if (app.id === 'metro_qr') {
+        var st = game.S.stations[Math.min(game.S.stationIdx, game.S.stations.length - 1)];
+        el(body, 'div', 'pos-card', 'Maha Metro Simulated Pass · ' + D.LINES[game.S.lineKey].label + '\nStop: ' + st.name);
+        el(body, 'button', 'pos-btn teal', 'Buy Single QR Ticket (₹25)', function() {
+          if (chargeWallet('Pune Metro Ticket · ' + st.name, 25, false)) {
+            state.tickets.unshift({ code: 'PM-' + Math.floor(100000 + Math.random() * 899999), st: st.name, t: simClock() });
+            persist(); render();
+          }
         });
-      } else if (app.id === 'notes') {
-        var inp = el(body, 'input', 'pos-input');
-        inp.placeholder = 'Write a note…';
-        el(body, 'button', 'pos-btn', 'Save Note', function() {
-          if (inp.value.trim()) { state.notes.unshift(inp.value.trim()); persist(); render(); }
+        state.tickets.slice(0, 2).forEach(function(tk) {
+          var c = el(body, 'div', 'pos-card'); c.style.textAlign = 'center';
+          var qcv = document.createElement('canvas'); qcv.width = 136; qcv.height = 136;
+          qcv.style.borderRadius = '8px';
+          drawPseudoQR(qcv, tk.code + '|' + tk.st);
+          c.appendChild(qcv);
+          el(c, 'div', '', tk.code + ' · ' + tk.st + ' (' + tk.t + ')').style.marginTop = '4px';
         });
-        state.notes.forEach(function(nt, idx) {
+      } else if (app.id === 'wallet') {
+        var balCard = el(body, 'div', 'pos-card');
+        balCard.style.background = 'linear-gradient(135deg, #0284c7, #6d28d9)';
+        el(balCard, 'div', '', 'Simulated PunePay Balance').style.fontSize = '10px';
+        var bTxt = el(balCard, 'div', '', '₹' + state.balance.toLocaleString('en-IN'));
+        bTxt.style.fontSize = '24px'; bTxt.style.fontWeight = '800';
+        var qrRow = el(body, 'div'); qrRow.style.display = 'flex'; qrRow.style.gap = '6px';
+        el(qrRow, 'button', 'pos-btn teal', 'Scan & Pay ₹40 Chai', function() { chargeWallet('Chai Tapri QR', 40, false); render(); });
+        el(qrRow, 'button', 'pos-btn green', '+₹500 Demo Credit', function() { chargeWallet('Demo Top-Up', 500, true); render(); });
+        el(body, 'div', '', 'Recent Transactions').style.fontWeight = '700';
+        state.txns.slice(0, 6).forEach(function(tx) {
+          var r = el(body, 'div', 'pos-card');
+          r.style.display = 'flex'; r.style.justifyContent = 'space-between';
+          el(r, 'span', '', tx.t);
+          var amt = el(r, 'b', '', (tx.kind === 'in' ? '+₹' : '-₹') + tx.amt);
+          amt.style.color = tx.kind === 'in' ? '#4ade80' : '#f87171';
+        });
+      } else if (app.id === 'food') {
+        var menu = [
+          { n: 'Vaishali Mysore Masala Dosa', p: 165, place: 'FC Road' },
+          { n: 'Bedekar Special Misal Pav',   p: 110, place: 'Narayan Peth' },
+          { n: 'Garden Vada Pav (2 pcs)',     p: 50,  place: 'Camp' },
+          { n: 'Chitale Bakarwadi (250g)',    p: 140, place: 'Sadashiv Peth' },
+          { n: 'Kayani Shrewsbury Biscuits',  p: 180, place: 'Camp' }
+        ];
+        menu.forEach(function(it) {
           var c = el(body, 'div', 'pos-card');
           c.style.display = 'flex'; c.style.justifyContent = 'space-between'; c.style.alignItems = 'center';
-          el(c, 'span', '', nt);
-          el(c, 'button', 'pos-btn alt', '✕', function() { state.notes.splice(idx, 1); persist(); render(); });
+          var d = el(c, 'div'); el(d, 'div', '', it.n).style.fontWeight = '700'; el(d, 'div', '', it.place + ' · ₹' + it.p);
+          el(c, 'button', 'pos-btn teal', 'Order', function() {
+            if (chargeWallet('PuneriEats: ' + it.n, it.p, false)) {
+              state.orders.unshift({ n: it.n, p: it.p, t: simClock() });
+              persist(); showToast('Order placed! Delivering to ' + (game.S.curZoneName || 'PCMC'));
+            }
+          });
+        });
+        if (state.orders.length) {
+          var oc = el(body, 'div', 'pos-card');
+          el(oc, 'div', '', 'Active Order: ' + state.orders[0].n + ' · Arriving soon').style.fontWeight = '700';
+          var bar = el(oc, 'div', 'pos-bar'); el(bar, 'div').style.width = '72%';
+        }
+      } else if (app.id === 'rides') {
+        el(body, 'div', 'pos-card', 'Book a simulated Auto-Rickshaw or AC Cab across Pune + PCMC:');
+        [
+          ['Shaniwar Wada', 118, 520, 65],
+          ['Aga Khan Palace', 495, 323, 120],
+          ['Koregaon Park', 330, 420, 110],
+          ['Pune Junction', 257, 463, 95],
+          ['Hinjawadi Ph 1', -690, -20, 155],
+          ['PCMC Station', 16, 26, 40]
+        ].forEach(function(dst) {
+          var c = el(body, 'div', 'pos-card');
+          c.style.display = 'flex'; c.style.justifyContent = 'space-between'; c.style.alignItems = 'center';
+          el(c, 'span', '', '🛺 ' + dst[0] + ' · ₹' + dst[3]);
+          el(c, 'button', 'pos-btn teal', 'Book', function() {
+            if (chargeWallet('PuneCab to ' + dst[0], dst[3], false)) {
+              if (game.teleportTo) game.teleportTo(dst[1], dst[2], dst[0]);
+              showToast('Auto dropped you at ' + dst[0]);
+            }
+          });
+        });
+      } else if (app.id === 'jobs') {
+        [
+          { r: 'Metro Motorman Shift', co: 'Maha Metro', pay: 1200 },
+          { r: 'Full-Stack Dev Sprint', co: 'Hinjawadi Tech', pay: 1800 },
+          { r: 'Barista Evening Shift', co: 'KP Roasters', pay: 650 },
+          { r: 'Store Inventory Audit', co: 'Ganesh Kirana', pay: 480 }
+        ].forEach(function(j) {
+          var c = el(body, 'div', 'pos-card');
+          el(c, 'div', '', j.r).style.fontWeight = '700';
+          el(c, 'div', '', j.co + ' · Pays ₹' + j.pay);
+          el(c, 'button', 'pos-btn green', state.activeJob === j.r ? 'Complete & Collect ₹' + j.pay : 'Apply & Work', function() {
+            if (state.activeJob === j.r) {
+              chargeWallet(j.co + ' Payout', j.pay, true);
+              state.activeJob = null;
+              showToast('Earned ₹' + j.pay + '!');
+            } else {
+              state.activeJob = j.r;
+              persist(); render();
+            }
+          });
+        });
+      } else if (app.id === 'property') {
+        [
+          ['2BHK Koregaon Park Flat', '₹42,000/mo', 330, 420],
+          ['1BHK Sai Residency PCMC', '₹16,500/mo', -32, -2],
+          ['3BHK Baner High St Loft', '₹38,000/mo', -340, 280],
+          ['Classic Old Pune Wada',   '₹24,000/mo', 110, 615]
+        ].forEach(function(pr) {
+          var c = el(body, 'div', 'pos-card');
+          el(c, 'div', '', pr[0]).style.fontWeight = '700';
+          el(c, 'div', '', pr[1]);
+          el(c, 'button', 'pos-btn teal', 'Tour Property', function() {
+            if (game.teleportTo) game.teleportTo(pr[2], pr[3], pr[0]);
+            showToast('Visiting ' + pr[0]);
+          });
         });
       } else if (app.id === 'camera' || app.id === 'snappic') {
-        el(body, 'div', 'pos-card', app.id === 'snappic' ? 'Capture a live SnapPic straight from the 3D Pune Metro camera!' : 'Live viewfinder connected to game canvas.');
-        var preview = el(body, 'canvas');
-        preview.width = 260; preview.height = 150;
+        var filters = { none: 'none', bw: 'grayscale(100%) contrast(1.1)', warm: 'sepia(32%) saturate(1.2)', cyber: 'hue-rotate(190deg) saturate(1.3)' };
+        var ctrl = el(body, 'div'); ctrl.style.display = 'flex'; ctrl.style.gap = '4px'; ctrl.style.flexWrap = 'wrap';
+        el(ctrl, 'button', 'pos-btn alt', state.camFront ? 'Selfie (Front)' : 'Rear Cam', function() {
+          state.camFront = !state.camFront;
+          if (game.S) game.S.faceZoom = state.camFront;
+          render();
+        });
+        el(ctrl, 'button', 'pos-btn alt', 'Zoom ' + state.camZoom + '×', function() { state.camZoom = state.camZoom === 1 ? 1.5 : state.camZoom === 1.5 ? 2 : 1; render(); });
+        el(ctrl, 'button', 'pos-btn alt', 'Flash: ' + (state.camFlash ? 'ON' : 'OFF'), function() { state.camFlash = !state.camFlash; render(); });
+        var fRow = el(body, 'div'); fRow.style.display = 'flex'; fRow.style.gap = '4px';
+        Object.keys(filters).forEach(function(fk) {
+          el(fRow, 'button', 'pos-btn ' + (state.camFilter === fk ? 'teal' : 'alt'), fk.toUpperCase(), function() { state.camFilter = fk; render(); });
+        });
+        var preview = el(body, 'canvas'); preview.width = 272; preview.height = 160;
         preview.style.width = '100%'; preview.style.borderRadius = '10px';
+        preview.style.filter = filters[state.camFilter] || 'none';
         try {
           var snapUrl0 = game.captureSnapshot ? game.captureSnapshot() : '';
           if (snapUrl0) {
             var tmpImg = new Image();
-            tmpImg.onload = function() { preview.getContext('2d').drawImage(tmpImg, 0, 0, 260, 150); };
+            tmpImg.onload = function() {
+              var pg = preview.getContext('2d');
+              var z = state.camZoom || 1, sw = tmpImg.width / z, sh = tmpImg.height / z;
+              pg.filter = filters[state.camFilter] || 'none';
+              pg.drawImage(tmpImg, (tmpImg.width - sw) * 0.5, (tmpImg.height - sh) * 0.5, sw, sh, 0, 0, 272, 160);
+            };
             tmpImg.src = snapUrl0;
-          } else {
-            var srcCanvas = document.getElementById('c');
-            if (srcCanvas) preview.getContext('2d').drawImage(srcCanvas, 0, 0, 260, 150);
           }
         } catch (_) {}
-        el(body, 'button', 'pos-btn teal', app.id === 'snappic' ? '📸 Snap & Save' : 'Take Photo', function() {
+        el(body, 'button', 'pos-btn teal', '📸 Capture & Save to Gallery', function() {
           try {
-            var url = game.captureSnapshot ? game.captureSnapshot() : '';
-            if (!url) {
-              var srcCanvas2 = document.getElementById('c');
-              url = srcCanvas2 ? srcCanvas2.toDataURL('image/jpeg', 0.55) : '';
-            }
-            if (url) {
-              state.photos.unshift({ t: simClock(), url: url });
-              state.notifs.unshift('Photo saved to Gallery at ' + simClock());
-              persist();
-              render();
-            }
+            var url = preview.toDataURL('image/jpeg', 0.72);
+            state.photos.unshift({ t: simClock(), url: url, filter: state.camFilter });
+            state.notifs.unshift('Photo saved to Gallery at ' + simClock());
+            persist();
+            showToast('Photo saved!');
           } catch (_) {}
         });
       } else if (app.id === 'gallery') {
-        if (!state.photos.length) el(body, 'div', 'pos-card', 'No photos yet. Open Camera or SnapPic to take a snapshot!');
-        state.photos.forEach(function(ph) {
+        if (!state.photos.length) el(body, 'div', 'pos-card', 'No photos yet. Use Camera or SnapPulse to capture live 3D views!');
+        state.photos.forEach(function(ph, idx) {
           var c = el(body, 'div', 'pos-card');
           var img = document.createElement('img');
           img.src = ph.url; img.style.width = '100%'; img.style.borderRadius = '8px';
           c.appendChild(img);
-          el(c, 'div', '', 'Captured · ' + ph.t);
+          var r = el(c, 'div'); r.style.display = 'flex'; r.style.justifyContent = 'space-between'; r.style.marginTop = '5px';
+          el(r, 'span', '', ph.t + ' · ' + (ph.filter || 'RAW'));
+          el(r, 'button', 'pos-btn alt', 'Share', function() {
+            state.localPosts.unshift({ id: 'ph_' + Date.now(), author: game.S.playerName || 'You', color: '#22d3ee', time: ph.t, text: 'Shot from PuneOS Camera!', img: ph.url, likes: [], comments: [] });
+            persist(); showToast('Shared to PuneGram!');
+          });
+          el(r, 'button', 'pos-btn red', 'Del', function() { state.photos.splice(idx, 1); persist(); render(); });
         });
       } else if (app.id === 'puneify') {
         var cur = music.tracks[music.track % music.tracks.length];
         var pc = el(body, 'div', 'pos-card');
         el(pc, 'div', '', '🎵 ' + cur.title).style.fontWeight = '700';
-        el(pc, 'div', '', cur.artist).style.opacity = '0.7';
-        var row = el(pc, 'div'); row.style.display = 'flex'; row.style.gap = '6px'; row.style.marginTop = '8px';
+        el(pc, 'div', '', cur.artist + ' · Output: ' + music.output).style.opacity = '0.72';
+        var row = el(pc, 'div'); row.style.display = 'flex'; row.style.gap = '4px'; row.style.marginTop = '8px'; row.style.flexWrap = 'wrap';
         el(row, 'button', 'pos-btn teal', music.playing ? 'Pause' : 'Play', function() { toggleMusic(); render(); });
-        el(row, 'button', 'pos-btn alt', 'Next Track', function() { music.track = (music.track + 1) % music.tracks.length; render(); });
-        el(body, 'div', 'pos-card', 'Music plays independently in the background while you explore PCMC or switch apps!');
+        el(row, 'button', 'pos-btn alt', 'Next', function() { music.track = (music.track + 1) % music.tracks.length; render(); });
+        el(row, 'button', 'pos-btn ' + (music.shuffle ? 'teal' : 'alt'), 'Shuf', function() { music.shuffle = !music.shuffle; render(); });
+        el(row, 'button', 'pos-btn ' + (music.repeat ? 'teal' : 'alt'), 'Rpt', function() { music.repeat = !music.repeat; render(); });
+        el(row, 'button', 'pos-btn alt', music.output === 'Speaker' ? 'BT Earbuds' : 'Speaker', function() { music.output = music.output === 'Speaker' ? 'BT Earbuds' : 'Speaker'; render(); });
+        var vr = el(body, 'input'); vr.type = 'range'; vr.min = 0; vr.max = 100; vr.value = Math.round(music.volume * 100);
+        vr.oninput = function() { music.volume = Number(vr.value) / 100; };
+      } else if (app.id === 'instalife') {
+        var stStrip = el(body, 'div', 'pos-stories');
+        [['You','🧑'],['Aarav','🧑‍💻'],['Priya','👩'],['KP','🍸'],['PCMC','🚇']].forEach(function(s) {
+          var sd = el(stStrip, 'div', 'pos-story'); el(sd, 'i', '', s[1]); el(sd, 'span', '', s[0]);
+        });
+        var pInp = el(body, 'input', 'pos-input'); pInp.placeholder = 'Share an update from Pune…';
+        el(body, 'button', 'pos-btn', 'Post to PuneGram', function() {
+          var t = pInp.value.trim(); if (!t) return;
+          if (net && net.connected) net.send({ type: 'instalife_post', text: t });
+          state.localPosts.unshift({ id: 'lp_' + Date.now(), author: game.S.playerName || 'You', color: '#f4249a', time: simClock(), text: t, likes: [], comments: [] });
+          persist(); render();
+        });
+        var posts = (net && net.posts && net.posts.length ? net.posts : []).concat(state.localPosts || []);
+        posts.slice(0, 10).forEach(function(p) {
+          var c = el(body, 'div', 'pos-card');
+          var hdr = el(c, 'div', '', p.author + ' · ' + (p.time || '')); hdr.style.fontWeight = '700'; hdr.style.color = p.color || '#f4249a';
+          if (p.img) { var im = document.createElement('img'); im.src = p.img; im.style.width = '100%'; im.style.borderRadius = '7px'; im.style.marginTop = '4px'; c.appendChild(im); }
+          el(c, 'div', '', p.text).style.margin = '4px 0';
+          el(c, 'button', 'pos-btn alt', '♥ ' + (p.likes ? p.likes.length : 0), function() {
+            if (!p.likes) p.likes = [];
+            p.likes.push('me');
+            if (net && net.connected) net.send({ type: 'instalife_like', postId: p.id });
+            persist(); render();
+          });
+        });
       } else if (app.id === 'tubeplay') {
+        var tTabs = el(body, 'div'); tTabs.style.display = 'flex'; tTabs.style.gap = '6px';
+        el(tTabs, 'button', 'pos-btn ' + (state.tubeTab === 'feed' ? 'teal' : 'alt'), 'Videos', function() { state.tubeTab = 'feed'; render(); });
+        el(tTabs, 'button', 'pos-btn ' + (state.tubeTab === 'shorts' ? 'teal' : 'alt'), 'Shorts', function() { state.tubeTab = 'shorts'; render(); });
         var vids = [
           { id: 'v1', ch: 'Maha Metro', title: 'PCMC → Swargate Cab Ride', len: '02:14', col: '#8a3fae' },
           { id: 'v2', ch: 'Pune Foodies', title: 'Vaishali Dosa & Chai Short', len: '00:58', col: '#c84b2c' },
           { id: 'v3', ch: 'Tech Pimpri', title: 'Inside Titagarh Metro Coach', len: '04:05', col: '#0f766e' }
         ];
-        var vc = el(body, 'canvas'); vc.width = 260; vc.height = 128; vc.style.width = '100%'; vc.style.borderRadius = '10px';
-        var g = vc.getContext('2d');
-        g.fillStyle = vids[0].col; g.fillRect(0, 0, 260, 128);
-        g.fillStyle = '#fff'; g.font = '800 18px system-ui'; g.textAlign = 'center';
-        g.fillText('▶ Playing Local Clip', 130, 56);
-        g.font = '600 12px system-ui'; g.fillText('(Offline playable canvas preview)', 130, 80);
+        var vc = el(body, 'canvas'); vc.width = 260; vc.height = state.tubeTab === 'shorts' ? 180 : 120; vc.style.width = '100%'; vc.style.borderRadius = '10px';
+        var vg = vc.getContext('2d'); vg.fillStyle = vids[state.tubeTab === 'shorts' ? 1 : 0].col; vg.fillRect(0, 0, vc.width, vc.height);
+        vg.fillStyle = '#fff'; vg.font = '800 16px system-ui'; vg.textAlign = 'center';
+        vg.fillText(state.tubeTab === 'shorts' ? '⚡ Playing Pune Short' : '▶ Playing Local Clip', 130, vc.height * 0.45);
+        vg.font = '600 11px system-ui'; vg.fillText('(Offline preview — royalty-free demo)', 130, vc.height * 0.62);
         vids.forEach(function(v) {
           var c = el(body, 'div', 'pos-card');
           el(c, 'div', '', v.title + ' · ' + v.len).style.fontWeight = '700';
@@ -257,158 +579,197 @@
           el(r, 'button', 'pos-btn alt', (state.likes[v.id] ? '♥ Liked' : '♡ Like'), function() { state.likes[v.id] = !state.likes[v.id]; persist(); render(); });
           el(r, 'button', 'pos-btn alt', (state.subs[v.ch] ? 'Subscribed' : 'Subscribe'), function() { state.subs[v.ch] = !state.subs[v.ch]; persist(); render(); });
         });
+      } else if (app.id === 'contacts') {
+        NPC_CONTACTS.forEach(function(ct) {
+          var c = el(body, 'div', 'pos-card');
+          c.style.display = 'flex'; c.style.justifyContent = 'space-between'; c.style.alignItems = 'center';
+          var d = el(c, 'div'); el(d, 'div', '', ct.name).style.fontWeight = '700'; el(d, 'div', '', ct.role).style.fontSize = '10px';
+          el(c, 'button', 'pos-btn green', 'Call', function() { state.incomingCall = ct; render(); });
+        });
+      } else if (app.id === 'messages' || app.id === 'phone') {
+        var players = (net && net.remoteList) ? net.remoteList() : [];
+        el(body, 'div', 'pos-card', net && net.connected ? ('Online: ' + (players.length + 1) + '/5 players in ' + net.room) : 'Offline · Run `node server/server.js` for live multiplayer calls/DMs.');
+        if (app.id === 'phone') {
+          el(body, 'button', 'pos-btn teal', net && net.micOn ? 'Mute Proximity Voice' : 'Toggle Proximity Voice', function() { if (net && net.toggleMic) net.toggleMic(); render(); });
+          el(body, 'button', 'pos-btn alt', 'Test Incoming Call Screen', function() { state.incomingCall = NPC_CONTACTS[0]; render(); });
+        }
+        var mInp = el(body, 'input', 'pos-input'); mInp.placeholder = 'CharchaChat message…';
+        el(body, 'button', 'pos-btn', 'Send', function() {
+          var t = mInp.value.trim(); if (!t) return;
+          if (net && net.connected) net.send({ type: 'chat', text: t });
+          else state.notifs.unshift('Sent offline: ' + t);
+          render();
+        });
+        ((net && net.chat) ? net.chat.slice(-8) : []).forEach(function(m) {
+          el(body, 'div', 'pos-msg-bub ' + (m.fromId === (net && net.id) ? 'me' : 'them'), (m.from ? m.from + ': ' : '') + m.text);
+        });
+      } else if (app.id === 'weather') {
+        var isRain = game.S.weather === 'rain';
+        var wc = el(body, 'div', 'pos-card'); wc.style.textAlign = 'center';
+        el(wc, 'div', '', isRain ? '🌧 24°C' : '☀ 31°C').style.fontSize = '28px';
+        el(wc, 'div', '', (isRain ? 'Pune Monsoon Showers' : 'Clear Deccan Sky') + ' · ' + (game.S.curZoneName || 'PCMC'));
+        el(body, 'button', 'pos-btn teal', isRain ? 'Clear Weather' : 'Start Monsoon Rain', function() { if (game.toggleWeather) game.toggleWeather(); render(); });
+      } else if (app.id === 'clock') {
+        var swEl = el(body, 'div', 'pos-card', simClock()); swEl.style.fontSize = '26px'; swEl.style.fontWeight = '800'; swEl.style.textAlign = 'center';
+        var curMs = state.swAccum + (state.swRunning ? (performance.now() - state.swStart) : 0);
+        el(body, 'div', 'pos-card', 'Stopwatch: ' + (curMs / 1000).toFixed(1) + ' s').style.textAlign = 'center';
+        var r2 = el(body, 'div'); r2.style.display = 'flex'; r2.style.gap = '6px';
+        el(r2, 'button', 'pos-btn teal', state.swRunning ? 'Pause' : 'Start', function() {
+          if (state.swRunning) { state.swAccum += performance.now() - state.swStart; state.swRunning = false; }
+          else { state.swStart = performance.now(); state.swRunning = true; }
+          render();
+        });
+        el(r2, 'button', 'pos-btn alt', 'Reset', function() { state.swAccum = 0; state.swRunning = false; render(); });
+      } else if (app.id === 'calculator') {
+        var disp = el(body, 'div', 'pos-card', state.calcExpr);
+        disp.style.fontSize = '22px'; disp.style.fontWeight = '800'; disp.style.textAlign = 'right';
+        var grid = el(body, 'div', 'pos-calc-grid');
+        ['7','8','9','/','4','5','6','*','1','2','3','-','C','0','=','+'].forEach(function(ch) {
+          el(grid, 'button', 'pos-calc-btn' + ('/*-+='.indexOf(ch) >= 0 ? ' op' : ''), ch, function() {
+            if (ch === 'C') state.calcExpr = '0';
+            else if (ch === '=') {
+              try { if (/^[0-9+\-*/.() ]+$/.test(state.calcExpr)) state.calcExpr = String(Function('"use strict";return (' + state.calcExpr + ')')()); }
+              catch (_) { state.calcExpr = 'Err'; }
+            } else state.calcExpr = state.calcExpr === '0' ? ch : state.calcExpr + ch;
+            render();
+          });
+        });
+      } else if (app.id === 'notes') {
+        var inp = el(body, 'input', 'pos-input'); inp.placeholder = 'Write a note…';
+        el(body, 'button', 'pos-btn', 'Save Note', function() { if (inp.value.trim()) { state.notes.unshift(inp.value.trim()); persist(); render(); } });
+        state.notes.forEach(function(nt, idx) {
+          var c = el(body, 'div', 'pos-card'); c.style.display = 'flex'; c.style.justifyContent = 'space-between'; c.style.alignItems = 'center';
+          el(c, 'span', '', nt); el(c, 'button', 'pos-btn alt', '✕', function() { state.notes.splice(idx, 1); persist(); render(); });
+        });
+      } else if (app.id === 'files') {
+        var used = APPS.filter(function(a) { return state.installed.indexOf(a.id) >= 0; }).reduce(function(acc, a) { return acc + a.size; }, 0);
+        el(body, 'div', 'pos-card', 'App Storage: ' + used + ' MB / 1024 MB');
+        el(body, 'div', 'pos-card', 'Photos: ' + state.photos.length + ' · Notes: ' + state.notes.length + ' · Tickets: ' + state.tickets.length);
       } else if (app.id === 'chatgpt' || app.id === 'claude' || app.id === 'gemini') {
         var hist = state.aiChats[app.id] || [];
-        var note = el(body, 'div', '', 'Offline local AI simulator (no API keys required)');
-        note.style.fontSize = '10px'; note.style.opacity = '0.68';
-        hist.forEach(function(m) {
-          el(body, 'div', 'pos-msg-bub ' + (m.me ? 'me' : 'them'), m.t);
-        });
+        el(body, 'div', '', 'Offline local AI simulator (no API keys exposed)').style.fontSize = '10px';
+        hist.forEach(function(m) { el(body, 'div', 'pos-msg-bub ' + (m.me ? 'me' : 'them'), m.t); });
         var q = el(body, 'input', 'pos-input'); q.placeholder = 'Ask ' + app.name + '…';
         el(body, 'button', 'pos-btn', 'Send', function() {
           var txt = q.value.trim(); if (!txt) return;
           hist.push({ me: true, t: txt });
           hist.push({ me: false, t: offlineAiReply(app.name, txt) });
-          if (hist.length > 18) hist.splice(0, hist.length - 18);
-          state.aiChats[app.id] = hist;
-          persist(); render();
-        });
-      } else if (app.id === 'instalife') {
-        var pInp = el(body, 'input', 'pos-input'); pInp.placeholder = 'Share an update from PCMC…';
-        el(body, 'button', 'pos-btn', 'Post to Feed', function() {
-          var t = pInp.value.trim(); if (!t) return;
-          if (net && net.connected) net.send({ type: 'instalife_post', text: t });
-          else {
-            state.notifs.unshift('Posted locally: ' + t);
-            if (!state.localPosts) state.localPosts = [];
-            state.localPosts.unshift({ id: 'lp_' + Date.now(), author: game.S.playerName || 'You', color: '#8a3fae', time: simClock(), text: t, likes: [], comments: [] });
-          }
-          render();
-        });
-        var posts = (net && net.posts && net.posts.length ? net.posts : []).concat(state.localPosts || []);
-        if (!posts.length) el(body, 'div', 'pos-card', 'No posts yet. Share your Pune Metro journey!');
-        posts.slice(0, 12).forEach(function(p) {
-          var c = el(body, 'div', 'pos-card');
-          var hdr = el(c, 'div', '', p.author + ' · ' + (p.time || ''));
-          hdr.style.fontWeight = '700'; hdr.style.color = p.color || '#f4249a';
-          el(c, 'div', '', p.text).style.margin = '4px 0';
-          el(c, 'button', 'pos-btn alt', '♥ ' + (p.likes ? p.likes.length : 0), function() {
-            if (net && net.connected) net.send({ type: 'instalife_like', postId: p.id });
-          });
-        });
-      } else if (app.id === 'messages' || app.id === 'phone') {
-        var players = (net && net.remoteList) ? net.remoteList() : [];
-        el(body, 'div', 'pos-card', net && net.connected ? ('Connected: ' + (players.length + 1) + '/5 players in room ' + net.room) : 'Offline mode · Start `node server/server.js` for multiplayer DMs & calls!');
-        if (app.id === 'phone') {
-          el(body, 'button', 'pos-btn teal', net && net.micOn ? 'Mute Proximity Voice' : 'Enable Proximity Voice (WebRTC)', function() {
-            if (net && net.toggleMic) net.toggleMic();
-            render();
-          });
-        }
-        var mInp = el(body, 'input', 'pos-input'); mInp.placeholder = 'Chat message to room…';
-        el(body, 'button', 'pos-btn', 'Send Message', function() {
-          var t = mInp.value.trim(); if (!t) return;
-          if (net && net.connected) net.send({ type: 'chat', text: t });
-          render();
-        });
-        var chatLog = (net && net.chat) ? net.chat.slice(-10) : [];
-        chatLog.forEach(function(m) {
-          el(body, 'div', 'pos-msg-bub ' + (m.fromId === (net && net.id) ? 'me' : 'them'), (m.from ? m.from + ': ' : '') + m.text);
+          if (hist.length > 16) hist.splice(0, hist.length - 16);
+          state.aiChats[app.id] = hist; persist(); render();
         });
       } else if (app.id === 'search') {
-        var sInp = el(body, 'input', 'pos-input'); sInp.placeholder = 'Search stations, shops, NPCs…';
-        var resBox = el(body, 'div'); resBox.style.display = 'flex'; resBox.style.flexDirection = 'column'; resBox.style.gap = '6px';
-        function doSearch() {
-          resBox.innerHTML = '';
-          var q = sInp.value.trim().toLowerCase();
-          var items = [
-            'PCMC Station · Purple Line 1', 'Vaishali Dosa & Cafe (Enterable)', 'Shree Ganesh Kirana (Enterable)',
-            'PCMC Tech Hub Office (Enterable)', 'Sai Residency Flats (Enterable)', 'Aarav Deshmukh · Software Engineer',
-            'Priya Kulkarni · UI Designer', 'Pune Store · Install/Uninstall Apps'
-          ].filter(function(x) { return !q || x.toLowerCase().indexOf(q) >= 0; });
-          items.forEach(function(it) { el(resBox, 'div', 'pos-card', it); });
+        var s2 = el(body, 'input', 'pos-input'); s2.placeholder = 'Search Pune + PCMC…';
+        var rb = el(body, 'div'); rb.style.display = 'flex'; rb.style.flexDirection = 'column'; rb.style.gap = '4px';
+        function runSearch() {
+          rb.innerHTML = '';
+          var q = s2.value.trim().toLowerCase();
+          var arr = ['PCMC Station', 'Shaniwar Wada', 'Aga Khan Palace', 'Dagdusheth Ganpati', 'Pune Junction Railway', 'FC Road & JM Road', 'Koregaon Park Nightlife', 'Hinjawadi IT Park'];
+          arr.filter(function(x) { return !q || x.toLowerCase().indexOf(q) >= 0; }).forEach(function(it) { el(rb, 'div', 'pos-card', it); });
         }
-        sInp.oninput = doSearch; doSearch();
+        s2.oninput = runSearch; runSearch();
       } else if (app.id === 'browser') {
-        el(body, 'div', 'pos-card', 'pune://metro/status — Purple, Aqua & Pink Lines operating normally. Weather: ' + (game.S.weather || 'clear'));
-        el(body, 'div', 'pos-card', 'PCMC Concourse: AFC gates open, TVMs online, Lift & Skywalk open.');
-        el(body, 'div', 'pos-card', 'Tip: Toggle Weather or Enter PCMC Buildings from the top bar!');
-      } else if (app.id === 'maps') {
-        var st = game.S.stations[Math.min(game.S.stationIdx, game.S.stations.length - 1)];
-        el(body, 'div', 'pos-card', '📍 Current Line: ' + D.LINES[game.S.lineKey].label);
-        el(body, 'div', 'pos-card', 'Next Stop: ' + st.name);
-        el(body, 'div', 'pos-card', 'Player Position: X ' + game.S.px.toFixed(1) + ' · Z ' + game.S.pz.toFixed(1) + ' (' + (game.S.zone || 'platform') + ')');
-        if (game.teleportZone) {
-          var row = el(body, 'div'); row.style.display = 'flex'; row.style.flexWrap = 'wrap'; row.style.gap = '4px';
-          [['platform','Platform'],['concourse','Concourse'],['street','Street'],['restaurant','Dosa Cafe'],['grocery','Kirana'],['office','Office'],['apartment','Apt 101']].forEach(function(z) {
-            el(row, 'button', 'pos-btn alt', z[1], function() { game.teleportZone(z[0]); });
-          });
-        }
+        el(body, 'div', 'pos-card', 'pune://status — Purple, Aqua & Pink corridors active. Weather: ' + (game.S.weather || 'clear'));
+        el(body, 'div', 'pos-card', 'District: ' + (game.S.curZoneName || 'PCMC'));
+        el(body, 'div', 'pos-card', 'Level 1 local simulation active. External sites open in browser tab for security.');
       } else if (app.id === 'calendar') {
-        el(body, 'div', 'pos-card', 'Today · Monday, PCMC Schedule');
-        el(body, 'div', 'pos-card', '08:30 · Morning Rush (6 min headway)');
-        el(body, 'div', 'pos-card', '13:00 · Lunch at Vaishali Dosa & Cafe');
-        el(body, 'div', 'pos-card', '18:00 · Evening Rush · Fountain Park');
+        ['08:30 · Morning Rush (6 min headway)', '13:00 · Vaishali Dosa Lunch', '18:00 · KP Sunset & Live Music'].forEach(function(ev) { el(body, 'div', 'pos-card', ev); });
       } else if (app.id === 'settings') {
-        el(body, 'button', 'pos-btn alt', 'Theme: ' + (state.light ? 'Light Mode' : 'Dark Mode'), function() { state.light = !state.light; persist(); render(); });
-        el(body, 'button', 'pos-btn alt', 'Switch Wallpaper', function() {
-          state.wall = state.wall === 'w1' ? 'w2' : state.wall === 'w2' ? 'w3' : 'w1';
-          persist(); render();
-        });
-        el(body, 'button', 'pos-btn alt', 'Lock Screen', function() { state.locked = true; goHome(); });
-        el(body, 'button', 'pos-btn teal', 'Toggle Rain Weather', function() { if (game.toggleWeather) game.toggleWeather(); render(); });
+        el(body, 'button', 'pos-btn alt', 'Theme: ' + (state.light ? 'Light' : 'Dark'), function() { state.light = !state.light; persist(); render(); });
+        el(body, 'button', 'pos-btn alt', 'Wallpaper: ' + state.wall.toUpperCase(), function() { state.wall = state.wall === 'w1' ? 'w2' : state.wall === 'w2' ? 'w3' : 'w1'; persist(); render(); });
+        el(body, 'button', 'pos-btn ' + (state.charging ? 'green' : 'alt'), state.charging ? '⚡ Charging (Unplug)' : 'Plug USB-C Charger', function() { state.charging = !state.charging; render(); });
+        el(body, 'button', 'pos-btn ' + (state.requirePin ? 'teal' : 'alt'), 'PIN Lock (1234): ' + (state.requirePin ? 'ON' : 'OFF'), function() { state.requirePin = !state.requirePin; persist(); render(); });
+        el(body, 'button', 'pos-btn alt', state.landscape ? 'Rotate: Portrait' : 'Rotate: Landscape', function() { state.landscape = !state.landscape; render(); });
+        el(body, 'button', 'pos-btn alt', 'Lock Phone Now', function() { state.locked = true; goHome(); });
+        el(body, 'div', '', 'Screen Brightness (' + state.brightness + '%)');
+        var br = el(body, 'input'); br.type = 'range'; br.min = 35; br.max = 100; br.value = state.brightness;
+        br.oninput = function() { state.brightness = Number(br.value); root.style.filter = 'brightness(' + (state.brightness / 100) + ')'; };
       } else if (app.id === 'store') {
-        var used = APPS.filter(function(a) { return state.installed.indexOf(a.id) >= 0; }).reduce(function(acc, a) { return acc + a.size; }, 0);
-        el(body, 'div', 'pos-card', 'Storage: ' + used + ' MB / 1024 MB used');
+        var usedS = APPS.filter(function(a) { return state.installed.indexOf(a.id) >= 0; }).reduce(function(acc, a) { return acc + a.size; }, 0);
+        el(body, 'div', 'pos-card', 'Pune Store · ' + usedS + ' / 1024 MB');
         APPS.forEach(function(a) {
           var inst = state.installed.indexOf(a.id) >= 0;
-          var c = el(body, 'div', 'pos-card');
-          c.style.display = 'flex'; c.style.justifyContent = 'space-between'; c.style.alignItems = 'center';
-          var info = el(c, 'div');
-          el(info, 'div', '', a.icon + ' ' + a.name + ' (v' + a.ver + ')').style.fontWeight = '700';
-          el(info, 'div', '', a.cat + ' · ' + a.size + ' MB · Perms: ' + (a.perms.join(', ') || 'None')).style.fontSize = '10px';
-          if (a.id === 'store' || a.id === 'settings') {
-            el(c, 'span', '', 'System');
-          } else {
-            el(c, 'button', 'pos-btn ' + (inst ? 'red' : 'teal'), inst ? 'Remove' : 'Install', function() {
-              if (inst) state.installed = state.installed.filter(function(x) { return x !== a.id; });
-              else { state.installed.push(a.id); state.notifs.unshift('Installed ' + a.name + ' from Pune Store!'); }
-              persist(); render();
-            });
-          }
+          var c = el(body, 'div', 'pos-card'); c.style.display = 'flex'; c.style.justifyContent = 'space-between'; c.style.alignItems = 'center';
+          var info = el(c, 'div'); el(info, 'div', '', a.icon + ' ' + a.name).style.fontWeight = '700';
+          el(info, 'div', '', a.cat + ' · ' + a.size + ' MB').style.fontSize = '9.5px';
+          if (a.id === 'store' || a.id === 'settings') el(c, 'span', '', 'Sys');
+          else el(c, 'button', 'pos-btn ' + (inst ? 'red' : 'teal'), inst ? 'Remove' : 'Install', function() {
+            if (inst) state.installed = state.installed.filter(function(x) { return x !== a.id; });
+            else { state.installed.push(a.id); showToast('Installed ' + a.name); }
+            persist(); render();
+          });
         });
       }
     }
 
     function render() {
-      root.className = 'pos-shell' + (state.light ? ' light' : '');
+      root.className = 'pos-shell' + (state.light ? ' light' : '') + (state.landscape ? ' landscape' : '');
+      root.style.filter = 'brightness(' + (state.brightness / 100) + ')';
       root.innerHTML = '';
 
-      var status = el(root, 'div', 'pos-status', null, function() { state.shade = !state.shade; render(); });
-      el(status, 'span', '', simClock());
-      el(status, 'div', 'pos-island');
-      el(status, 'span', '', (state.wifi ? '📶 ' : '') + state.battery + '%');
+      // Physical Side Hardware Buttons (Power + Vol+/Vol-)
+      el(root, 'button', 'pos-hw-btn pos-hw-power', '', function() { state.locked = !state.locked; state.pinEntry = ''; render(); });
+      el(root, 'button', 'pos-hw-btn pos-hw-volup', '', function() { state.volume = Math.min(100, state.volume + 10); music.volume = state.volume / 100; showToast('Volume ' + state.volume + '%'); });
+      el(root, 'button', 'pos-hw-btn pos-hw-voldn', '', function() { state.volume = Math.max(0, state.volume - 10); music.volume = state.volume / 100; showToast('Volume ' + state.volume + '%'); });
 
-      var screen = el(root, 'div', 'pos-screen');
+      var bezel = el(root, 'div', 'pos-bezel-inner');
+      el(bezel, 'div', 'pos-led');
+      el(bezel, 'div', 'pos-glass-sheen');
+
+      var status = el(bezel, 'div', 'pos-status', null, function() { state.shade = !state.shade; render(); });
+      el(status, 'span', '', simClock());
+      var isl = el(status, 'div', 'pos-island'); el(isl, 'div', 'pos-cam-lens');
+      el(status, 'span', '', (state.airplane ? '✈ ' : state.wifi ? '5G ' : '') + (state.charging ? '⚡' : '') + Math.round(state.battery) + '%');
+
+      var screen = el(bezel, 'div', 'pos-screen');
+
+      if (state.toast) el(screen, 'div', 'pos-toast', state.toast);
+
+      if (state.incomingCall) {
+        var cb = el(screen, 'div', 'pos-call-banner');
+        el(cb, 'div', '', 'Incoming Call').style.color = '#22d3ee';
+        el(cb, 'div', '', state.incomingCall.name).style.fontSize = '20px';
+        el(cb, 'div', '', state.incomingCall.role).style.opacity = '0.75';
+        var cr = el(cb, 'div'); cr.style.display = 'flex'; cr.style.gap = '12px';
+        el(cr, 'button', 'pos-btn red', 'Decline', function() { state.incomingCall = null; render(); });
+        el(cr, 'button', 'pos-btn green', 'Answer', function() { showToast('Connected audio call with ' + state.incomingCall.name); state.incomingCall = null; });
+      }
 
       if (state.shade) {
         var sh = el(screen, 'div', 'pos-shade');
         el(sh, 'div', '', 'Quick Settings & Notifications').style.fontWeight = '700';
         var qg = el(sh, 'div', 'pos-qs-grid');
-        el(qg, 'button', 'pos-qs-tile' + (state.wifi ? ' on' : ''), 'Wi-Fi', function() { state.wifi = !state.wifi; persist(); render(); });
-        el(qg, 'button', 'pos-qs-tile' + (state.bt ? ' on' : ''), 'Bluetooth', function() { state.bt = !state.bt; persist(); render(); });
-        el(qg, 'button', 'pos-qs-tile' + (!state.light ? ' on' : ''), 'Dark Mode', function() { state.light = !state.light; persist(); render(); });
+        el(qg, 'button', 'pos-qs-tile' + (state.wifi ? ' on' : ''), 'Wi-Fi', function() { state.wifi = !state.wifi; render(); });
+        el(qg, 'button', 'pos-qs-tile' + (state.bt ? ' on' : ''), 'BT', function() { state.bt = !state.bt; render(); });
+        el(qg, 'button', 'pos-qs-tile' + (state.airplane ? ' on' : ''), 'Airplane', function() { state.airplane = !state.airplane; render(); });
+        el(qg, 'button', 'pos-qs-tile' + (state.charging ? ' on' : ''), 'Charge', function() { state.charging = !state.charging; render(); });
         el(qg, 'button', 'pos-qs-tile' + (game.S.weather === 'rain' ? ' on' : ''), 'Rain FX', function() { if (game.toggleWeather) game.toggleWeather(); render(); });
-        el(qg, 'button', 'pos-qs-tile' + (music.playing ? ' on' : ''), 'Puneify', function() { toggleMusic(); render(); });
-        el(qg, 'button', 'pos-qs-tile', 'Close', function() { state.shade = false; render(); });
-        state.notifs.slice(0, 5).forEach(function(nt) { el(sh, 'div', 'pos-card', nt); });
+        el(qg, 'button', 'pos-qs-tile', 'Rotate', function() { state.landscape = !state.landscape; render(); });
+        state.notifs.slice(0, 4).forEach(function(nt) { el(sh, 'div', 'pos-card', nt); });
+        el(sh, 'button', 'pos-btn alt', 'Close Shade', function() { state.shade = false; render(); });
       } else if (state.locked) {
         var lw = el(screen, 'div', 'pos-wall ' + state.wall);
         lw.style.justifyContent = 'center'; lw.style.alignItems = 'center';
         var cw = el(lw, 'div', 'pos-clock-w');
         el(cw, 'b', '', simClock());
-        el(cw, 'span', '', 'PuneOS · Mon, PCMC Station');
-        el(lw, 'button', 'pos-btn teal', 'Swipe / Tap to Unlock', function() { state.locked = false; render(); });
+        el(cw, 'span', '', (game.S.curZoneName || 'PCMC') + ' · PuneOS Mobile 2.0');
+        if (state.requirePin) {
+          var dots = el(lw, 'div', 'pos-pin-dots');
+          for (var p = 0; p < 4; p++) el(dots, 'div', 'pos-pin-dot' + (p < state.pinEntry.length ? ' fill' : ''));
+          var pg = el(lw, 'div', 'pos-pin-grid');
+          ['1','2','3','4','5','6','7','8','9','C','0','✓'].forEach(function(k) {
+            el(pg, 'button', 'pos-calc-btn', k, function() {
+              if (k === 'C') state.pinEntry = '';
+              else if (k === '✓' || state.pinEntry.length === 3) {
+                if (k !== '✓') state.pinEntry += k;
+                if (state.pinEntry === state.pinCode) { state.locked = false; state.pinEntry = ''; }
+                else { showToast('PIN is ' + state.pinCode); state.pinEntry = ''; }
+              } else state.pinEntry += k;
+              render();
+            });
+          });
+        }
+        el(lw, 'button', 'pos-fp-pad', '☝', function() { state.locked = false; state.pinEntry = ''; render(); });
+        el(lw, 'div', '', state.requirePin ? 'Tap Fingerprint or enter PIN' : 'Tap Fingerprint to Unlock').style.fontSize = '10px';
       } else if (state.recents) {
         var rw = el(screen, 'div', 'pos-app');
         el(el(rw, 'div', 'pos-app-head'), 'span', '', 'Recent Apps (' + state.openApps.length + ')');
@@ -433,7 +794,7 @@
         var hw = el(screen, 'div', 'pos-wall ' + state.wall);
         var hcw = el(hw, 'div', 'pos-clock-w');
         el(hcw, 'b', '', simClock());
-        el(hcw, 'span', '', (D.LINES[game.S.lineKey].label) + ' · ' + (game.S.weather === 'rain' ? '🌧 Rain' : '☀ Clear'));
+        el(hcw, 'span', '', (game.S.curZoneName || 'PCMC') + ' · ₹' + state.balance.toLocaleString('en-IN'));
         var list = APPS.filter(function(a) { return state.installed.indexOf(a.id) >= 0; });
         var gr = el(hw, 'div', 'pos-grid');
         list.forEach(function(a) {
@@ -442,15 +803,15 @@
           el(btn, 'span', '', a.name);
         });
         var dock = el(hw, 'div', 'pos-dock');
-        ['phone','messages','camera','store'].forEach(function(did) {
+        ['phone','messages','camera','maps'].forEach(function(did) {
           var a = APPS.filter(function(x) { return x.id === did; })[0];
           if (!a) return;
           var btn = el(dock, 'button', 'pos-icon', null, function() { launchApp(did); });
-          var ic = el(btn, 'i', '', a.icon); ic.style.background = a.bg; ic.style.width = '38px'; ic.style.height = '38px';
+          var ic = el(btn, 'i', '', a.icon); ic.style.background = a.bg; ic.style.width = '36px'; ic.style.height = '36px';
         });
       }
 
-      var nav = el(root, 'div', 'pos-navbar');
+      var nav = el(bezel, 'div', 'pos-navbar');
       el(nav, 'button', 'pos-nav-btn', '◀', goHome);
       el(nav, 'button', 'pos-nav-btn', '●', goHome);
       el(nav, 'button', 'pos-nav-btn', '▢', function() { state.recents = !state.recents; state.activeApp = null; render(); });
@@ -459,10 +820,21 @@
     function setOpen(open) {
       state.open = !!open;
       root.hidden = !state.open;
-      if (state.open) render();
+      if (state.open) {
+        unread = 0;
+        syncBadge();
+        render();
+      }
     }
 
-    return { setOpen: setOpen, render: render, launchApp: launchApp, isOpen: function() { return state.open; } };
+    return {
+      setOpen: setOpen,
+      render: render,
+      launchApp: launchApp,
+      pushNotif: pushNotif,
+      getUnread: function() { return unread; },
+      isOpen: function() { return state.open; }
+    };
   }
 
   G.PM_PUNEOS = { initPuneOS: initPuneOS, APPS: APPS };

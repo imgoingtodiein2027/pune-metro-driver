@@ -13,15 +13,29 @@
   function initGame() {
     var train = TR.buildTrain();
     var world = W.buildWorld();
+    var openWorld = G.PM_OPENWORLD ? G.PM_OPENWORLD.buildOpenWorld(E.scene) : null;
+    var osmMobility = G.PM_OSM ? G.PM_OSM.buildMobilityExtras(E.scene) : null;
+    var inputSys = G.PM_INPUT ? G.PM_INPUT.initInputSystem({
+      onToast: function(t) { setMsg(t, 2.4); }
+    }) : null;
     var riders = NPC.createCoachCrowd(train.root, train.seats, train.doorZs);
 
-    // Player Avatar (Selectable Male/Female using shared ultra-realistic rig!)
-    var mobileMesh = new T.Mesh(E.BG, E.M('#101218', { emissive: 0.5, emissiveColor: '#78c4ff' }));
-    mobileMesh.scale.set(0.075, 0.14, 0.014);
+    // Player Avatar (Selectable Male/Female + Melanin Tone using hyper-real SSS rig!)
+    var mobileMesh = new T.Group();
     mobileMesh.position.set(0, -0.34, 0.04);
+    var phBody = new T.Mesh(E.BG, E.M('#1a1f2a', { pbr: true, metal: 0.78, rough: 0.24, env: 1.3 }));
+    phBody.scale.set(0.078, 0.148, 0.012);
+    var phScreen = new T.Mesh(E.BG, E.M('#0e1726', { emissive: 0.65, emissiveColor: '#48a8ff' }));
+    phScreen.scale.set(0.070, 0.138, 0.004);
+    phScreen.position.set(0, 0, 0.006);
+    var phCamBump = new T.Mesh(E.BG, E.M('#0c0f14', { pbr: true, metal: 0.6, rough: 0.15 }));
+    phCamBump.scale.set(0.032, 0.046, 0.005);
+    phCamBump.position.set(-0.016, 0.042, -0.007);
+    mobileMesh.add(phBody, phScreen, phCamBump);
 
-    function spawnAvatar(kind) {
-      var preset = NPC.PLAYER_PRESETS[kind === 'female' ? 'female' : 'male'];
+    function spawnAvatar(kind, skinHex) {
+      var base = NPC.PLAYER_PRESETS[kind === 'female' ? 'female' : 'male'];
+      var preset = Object.assign({}, base, skinHex ? { skin: skinHex } : {});
       var m = NPC.person(E.scene, 4, 0.915, 16, kind === 'female' ? 2 : 3, null, preset);
       m.userData.j.elbow[1].add(mobileMesh);
       return m;
@@ -42,6 +56,11 @@
     // Game State
     var S = {
       avatar: 'male', // male | female
+      skinTone: '#d1a37b',
+      curZoneName: 'Pimpri-Chinchwad (PCMC)',
+      faceZoom: false,
+      jumpVel: 0,
+      jumpY: 0,
       phase: 'intro', // intro | wait | running | dwell | finished
       lineKey: 'purple',
       dir: 1,
@@ -157,11 +176,22 @@
       var next = kind === 'female' ? 'female' : 'male';
       if (S.avatar === next && me) return;
       S.avatar = next;
+      rebuildPlayerAvatar();
+    }
+
+    function setMelaninTone(hex) {
+      if (!hex) return;
+      S.skinTone = hex;
+      rebuildPlayerAvatar();
+      setMsg('Updated character skin tone', 1.6);
+    }
+
+    function rebuildPlayerAvatar() {
       var oldPos = me.position.clone();
       var oldRotY = me.rotation.y;
       var oldVis = me.visible;
       E.scene.remove(me);
-      me = spawnAvatar(next);
+      me = spawnAvatar(S.avatar, S.skinTone);
       me.position.copy(oldPos);
       me.rotation.y = oldRotY;
       me.visible = oldVis;
@@ -287,6 +317,32 @@
       if (net && net.connected) {
         net.sendInput({ x: S.px, y: S.py, z: S.pz, yaw: S.yaw, pitch: S.pitch, zone: S.zone, anim: 'idle', sit: false, phone: S.phone, dt: 0.05 });
       }
+    }
+
+    function teleportTo(x, z, label, yaw, groundY) {
+      S.sit = null;
+      S.faceZoom = false;
+      S.camMode = 'walk';
+      S.phase = 'wait';
+      S.auto = true;
+      S.stationIdx = 0;
+      S.x = 0;
+      S.v = 0;
+      S.zone = 'street';
+      S.px = x;
+      S.py = groundY != null ? groundY : -13.93;
+      S.pz = z;
+      S.jumpY = 0;
+      S.jumpVel = 0;
+      S.yaw = yaw != null ? yaw : Math.PI;
+      _targetYaw = S.yaw;
+      _targetPitch = -0.04;
+      _camInited = false;
+      if (label) {
+        S.curZoneName = label;
+        setMsg('Arrived at ' + label + ' · Walk/Sprint freely (Shift+WASD)!', 3.0);
+      }
+      if (openWorld && openWorld.update) openWorld.update(x, z, false);
     }
 
     function toggleWeather() {
@@ -570,7 +626,7 @@
         S.score += pts;
         S.perStation.push({ name: currentTarget().name, pts: pts, dist: distAbs.toFixed(1) });
         setMsg('Stopped at ' + currentTarget().name + ' (' + distAbs.toFixed(1) + 'm off · +' + pts + ' pts)', 4.5);
-      } else {
+      } else if (S.zone === 'platform' || S.zone === 'train') {
         setMsg('Doors open at ' + currentTarget().name, 4.0);
       }
 
@@ -838,17 +894,49 @@
       S.orbitPitch += (_targetOrbitPitch - S.orbitPitch) * sm;
       S.orbitDist += (_targetOrbitDist - S.orbitDist) * sm;
 
+      var inp = inputSys ? inputSys.sample(S.camMode === 'walk') : null;
+      if (inp) {
+        if (inp.lookX || inp.lookY) {
+          if (S.camMode === 'walk') {
+            _targetYaw += inp.lookX;
+            _targetPitch = Math.max(-0.65, Math.min(0.65, _targetPitch + inp.lookY));
+          } else if (S.camMode === 'outside') {
+            _targetOrbitYaw -= inp.lookX;
+            _targetOrbitPitch = Math.max(0.04, Math.min(1.15, _targetOrbitPitch - inp.lookY));
+          }
+        }
+        if (inp.cam) cycleCamera();
+        if (inp.horn) { A.auHorn(); setMsg('Horn sounded', 1.2); }
+        if (inp.phone) togglePuneOS();
+        if (inp.map && G.PM_UI && G.PM_UI.openAtlas) G.PM_UI.openAtlas();
+        if (S.camMode !== 'walk') {
+          if (inp.touchPower) setPowerHold(true);
+          else if (!keys.pwrKey && inputSys.getMode() === 'mobile') setPowerHold(false);
+          if (inp.touchBrake) setBrakeHold(true);
+          else if (!keys.brkKey && inputSys.getMode() === 'mobile') setBrakeHold(false);
+        }
+      }
+
       if (S.camMode === 'walk') {
-        var fwd = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
-        var strafe = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+        var fwd = (keys.up ? 1 : 0) - (keys.down ? 1 : 0) + (inp ? inp.moveY : 0);
+        var strafe = (keys.right ? 1 : 0) - (keys.left ? 1 : 0) + (inp ? inp.moveX : 0);
+        fwd = Math.max(-1, Math.min(1, fwd));
+        strafe = Math.max(-1, Math.min(1, strafe));
+        var crouchOn = !!(inp && inp.crouch);
+        if (inp && inp.jump && S.jumpY <= 0.01 && !S.sit) S.jumpVel = 6.2;
+        if (inp && inp.interact) {
+          if (inTrain()) toggleSit();
+          else greetNPC();
+        }
         var moving = 0;
 
         var isCityZone = S.zone !== 'platform' && S.zone !== 'train';
         var zInter = (world.pcmc && world.pcmc.interiors && world.pcmc.interiors[S.zone]) || null;
 
-        if ((fwd || strafe) && !S.sit) {
+        if ((Math.abs(fwd) > 0.04 || Math.abs(strafe) > 0.04) && !S.sit) {
           moving = 1;
-          var speed = isCityZone ? 3.4 : 2.6;
+          var sprinting = !!((keys.sprint || (inp && inp.sprint)) && isCityZone && !crouchOn);
+          var speed = isCityZone ? (crouchOn ? 2.2 : (sprinting ? 12.0 : 4.2)) : 2.6;
           S._playerSpeed = speed;
           var moveX = (-Math.sin(S.yaw) * fwd + Math.cos(S.yaw) * strafe);
           var moveZ = (-Math.cos(S.yaw) * fwd - Math.sin(S.yaw) * strafe);
@@ -861,9 +949,17 @@
             nz = Math.max(8.8, Math.min(43.2, nz));
             S.py = -5.42;
           } else if (S.zone === 'street') {
-            nx = Math.max(-28.0, Math.min(28.0, nx));
-            nz = Math.max(-44.0, Math.min(60.0, nz));
-            S.py = -13.93;
+            // Unrestricted open-world exploration across all Pune + PCMC zones!
+            nx = Math.max(-1280.0, Math.min(1280.0, nx));
+            nz = Math.max(-1280.0, Math.min(1280.0, nz));
+            var onRailPlat = false;
+            if (openWorld && openWorld.RAIL_STATIONS) {
+              for (var rsi = 0; rsi < openWorld.RAIL_STATIONS.length; rsi++) {
+                var rsd = openWorld.RAIL_STATIONS[rsi];
+                if (Math.abs(nx - (rsd.x + 8.8)) < 4.5 && Math.abs(nz - rsd.z) < 38.5) { onRailPlat = true; break; }
+              }
+            }
+            S.py = onRailPlat ? -12.85 : -13.93;
           } else if (zInter) {
             nx = Math.max(zInter.minX, Math.min(zInter.maxX, nx));
             nz = Math.max(zInter.minZ, Math.min(zInter.maxZ, nz));
@@ -896,17 +992,24 @@
           S._playerSpeed = 0;
         }
 
+        // Smooth Jump arc in walk mode
+        if (S.jumpY > 0 || S.jumpVel > 0) {
+          S.jumpY += S.jumpVel * dt;
+          S.jumpVel -= 18.5 * dt;
+          if (S.jumpY <= 0) { S.jumpY = 0; S.jumpVel = 0; }
+        }
+
         var inside = inTrain();
         var standY = isCityZone ? S.py : (inside ? 1.00 : 0.915);
         S.py = standY;
         var zoneVx = isCityZone ? 0 : vx;
-        me.position.set(S.px, S.sit ? NPC.seatYFor(me) : standY, -zoneVx + S.pz);
+        me.position.set(S.px, (S.sit ? NPC.seatYFor(me) : standY) + S.jumpY - (crouchOn ? 0.34 : 0), -zoneVx + S.pz);
         if (S.sit) {
           me.rotation.y = S.sit.x > 0 ? -Math.PI / 2 : Math.PI / 2;
           NPC.pose(me, true, S.phone);
         } else {
           me.rotation.y = S.yaw + Math.PI;
-          if (moving) NPC.walkPose(me, performance.now() / 1000);
+          if (moving) NPC.walkPose(me, performance.now() / 1000, !!((keys.sprint || (inp && inp.sprint)) && isCityZone));
           else NPC.pose(me, false, S.phone);
         }
         mobileMesh.visible = S.phone;
@@ -915,9 +1018,15 @@
         var dx = -Math.sin(S.yaw) * Math.cos(S.pitch);
         var dy = Math.sin(S.pitch);
         var dz = -Math.cos(S.yaw) * Math.cos(S.pitch);
-        var eyeY = me.position.y + 1.63;
+        var eyeY = me.position.y + (crouchOn ? 1.28 : 1.63);
 
-        if (S.fp) {
+        if (S.faceZoom) {
+          // Close-up portrait camera right in front of character's face to inspect SSS, pores, vellus hair, tear line & corneal eyes!
+          var fx = Math.sin(me.rotation.y);
+          var fz = Math.cos(me.rotation.y);
+          _camTargetPos.set(S.px + fx * 0.56 + fz * 0.08, eyeY - 0.04, -zoneVx + S.pz + fz * 0.56 - fx * 0.08);
+          _camTargetLook.set(S.px, eyeY - 0.06, -zoneVx + S.pz);
+        } else if (S.fp) {
           _camTargetPos.set(S.px, eyeY, -zoneVx + S.pz);
           _camTargetLook.set(S.px + dx * 6, eyeY + dy * 6, -zoneVx + S.pz + dz * 6);
         } else {
@@ -1004,11 +1113,14 @@
       dragState.x = e.clientX;
       dragState.y = e.clientY;
       if (S.camMode === 'walk') {
-        _targetYaw += dx * 0.0055;
-        _targetPitch = Math.max(-0.65, Math.min(0.65, _targetPitch - dy * 0.0045));
+        var ms = inputSys ? inputSys.cfg.mouseSens : 1.0;
+        var inv = (inputSys && inputSys.cfg.invertY) ? -1 : 1;
+        _targetYaw += dx * 0.0055 * ms;
+        _targetPitch = Math.max(-0.65, Math.min(0.65, _targetPitch - dy * 0.0045 * ms * inv));
       } else if (S.camMode === 'outside') {
-        _targetOrbitYaw -= dx * 0.0065;
-        _targetOrbitPitch = Math.max(0.04, Math.min(1.15, _targetOrbitPitch + dy * 0.005));
+        var ms2 = inputSys ? inputSys.cfg.mouseSens : 1.0;
+        _targetOrbitYaw -= dx * 0.0065 * ms2;
+        _targetOrbitPitch = Math.max(0.04, Math.min(1.15, _targetOrbitPitch + dy * 0.005 * ms2));
       }
     });
     canvas.addEventListener('wheel', function(e) {
@@ -1018,7 +1130,7 @@
       }
     }, { passive: false });
 
-    // Keyboard Controls
+    // Keyboard Controls (legacy driving/cam fallback; walk movement & actions flow through unified PM_INPUT when active!)
     var KM = {
       ArrowUp: 'up', w: 'up', W: 'up',
       ArrowDown: 'down', s: 'down', S: 'down',
@@ -1028,17 +1140,21 @@
     window.addEventListener('keydown', function(e) {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (S.phase === 'intro') return;
-      if (e.key === 'p' || e.key === 'P') {
-        if (!e.repeat) togglePuneOS();
+      if (!inputSys && (e.key === 'p' || e.key === 'P') && !e.repeat) {
+        togglePuneOS();
         return;
       }
       if (S.camMode === 'walk') {
-        if (KM[e.key]) { keys[KM[e.key]] = 1; e.preventDefault(); }
-        if (e.key === 'e' || e.key === 'E' || e.key === 'f' || e.key === 'F') toggleSit();
-        if (!e.repeat && (e.key === 'g' || e.key === 'G')) greetNPC();
+        if (!inputSys) {
+          if (KM[e.key]) { keys[KM[e.key]] = 1; e.preventDefault(); }
+          if (e.key === 'Shift') keys.sprint = 1;
+          if (e.key === ' ' && !e.repeat && S.jumpY <= 0.01 && !S.sit) { S.jumpVel = 6.2; e.preventDefault(); }
+          if (e.key === 'e' || e.key === 'E' || e.key === 'f' || e.key === 'F') toggleSit();
+          if (!e.repeat && (e.key === 'g' || e.key === 'G')) greetNPC();
+        }
       } else {
-        if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { setPowerHold(true); e.preventDefault(); }
-        if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S' || e.key === ' ') { setBrakeHold(true); e.preventDefault(); }
+        if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { keys.pwrKey = 1; setPowerHold(true); e.preventDefault(); }
+        if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S' || e.key === ' ') { keys.brkKey = 1; setBrakeHold(true); e.preventDefault(); }
         if (!e.repeat) {
           if (e.key === 'q' || e.key === 'Q') stepNotch(-1);
           if (e.key === 'e' || e.key === 'E') stepNotch(1);
@@ -1046,15 +1162,16 @@
         }
       }
       if (!e.repeat) {
-        if (e.key === 'c' || e.key === 'C') cycleCamera();
-        if (e.key === 'h' || e.key === 'H') { A.auHorn(); setMsg('Horn sounded', 1.2); }
+        if (e.key === 'c' || e.key === 'C') { if (S.camMode !== 'walk') cycleCamera(); }
+        if (!inputSys && (e.key === 'h' || e.key === 'H')) { A.auHorn(); setMsg('Horn sounded', 1.2); }
         if (e.key === 'v' || e.key === 'V') S.wipersOn = !S.wipersOn;
       }
     });
     window.addEventListener('keyup', function(e) {
       if (KM[e.key]) keys[KM[e.key]] = 0;
-      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') setPowerHold(false);
-      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S' || e.key === ' ') setBrakeHold(false);
+      if (e.key === 'Shift') keys.sprint = 0;
+      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { keys.pwrKey = 0; setPowerHold(false); }
+      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S' || e.key === ' ') { keys.brkKey = 0; setBrakeHold(false); }
     });
 
     // Main Render Loop (Single RAF, smoothed delta time, precompiled shaders!)
@@ -1096,8 +1213,15 @@
       var under = isPurple && (S.dir > 0 ? vx > endUp : vx < endUp);
 
       var skyRes = E.updateSky(S.t, under, E.cam.position);
-      E.updateSunAnchor(-vx + 20);
+      E.updateSunAnchor(isCityZone ? S.pz : (-vx + 20), isCityZone ? S.px : 0);
       if (E.tickShadow) E.tickShadow();
+      if (openWorld && openWorld.update) {
+        var activeZone = openWorld.update(isCityZone ? S.px : 0, isCityZone ? S.pz : vx, under);
+        if (activeZone && activeZone.name && !S.faceZoom) {
+          S.curZoneName = activeZone.name;
+        }
+      }
+      if (osmMobility && osmMobility.root) osmMobility.root.visible = !under;
 
       var dw = S.phase === 'dwell';
       var openAmt = dw ? Math.max(0, Math.min(1, S.dwellAge, S.dwellLeft - 0.8)) : 0;
@@ -1224,7 +1348,8 @@
         });
       }
 
-      E.R.render(E.scene, E.cam);
+      if (E.renderFrame) E.renderFrame(); else E.R.render(E.scene, E.cam);
+      if (E.updateVramAndScale) E.updateVramAndScale(fpsValue, now);
       cpuAccum += (performance.now() - frameStart);
 
       if (G.PM_UI && G.PM_UI.syncHUD) {
@@ -1239,7 +1364,9 @@
           inTrain: inTrain(),
           doorsOpen: doorsOpen(),
           holdPower: holdPower,
-          holdBrake: holdBrake
+          holdBrake: holdBrake,
+          renderStats: E.getRenderStats ? E.getRenderStats() : null,
+          texStats: G.PM_TEX_STREAM ? G.PM_TEX_STREAM.getStats() : null
         });
       }
 
@@ -1251,6 +1378,9 @@
       FLOW: FLOW,
       keys: keys,
       net: net,
+      openWorld: openWorld,
+      osmMobility: osmMobility,
+      inputSys: inputSys,
       get puneos() { return puneos; },
       applyLine: applyLine,
       startDrive: startDrive,
@@ -1267,12 +1397,15 @@
       cycleCamera: cycleCamera,
       setCamMode: setCamMode,
       setAvatar: setAvatar,
+      setMelaninTone: setMelaninTone,
+      toggleFaceZoom: function() { S.faceZoom = !S.faceZoom; if (S.faceZoom) { S.camMode = 'walk'; _camInited = false; } },
       setTimePreset: setTimePreset,
       getSimSec: getSimSec,
       inTrain: inTrain,
       doorsOpen: doorsOpen,
       respawn: respawn,
       teleportZone: teleportZone,
+      teleportTo: teleportTo,
       toggleWeather: toggleWeather,
       greetNPC: greetNPC,
       togglePuneOS: togglePuneOS,

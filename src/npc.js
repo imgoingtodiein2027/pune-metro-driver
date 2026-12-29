@@ -1,4 +1,4 @@
-// ---------- Ultra-Realistic Anatomical Human Rig (Male/Female Player & Crowd), Denim/Fabric Textures & Voice Dispatch ----------
+// ---------- Ultra-Realistic Anatomical Human Rig: Skin SSS, Micro-Pores, Vellus Hair, Melanin Variance, Asymmetry & 3D Corneal Eyes ----------
 (function(G) {
   "use strict";
 
@@ -20,17 +20,135 @@
     });
   }
 
+  // Diverse South Asian / Indian Fitzpatrick II–VI Melanin Palette
+  var MELANIN_TONES = [
+    { id: 'porcelain_warm', label: 'Warm Fair',  hex: '#ebd0b8', sss: '#d96b52', blush: 'rgba(205,98,88,0.14)',  lipF: '#b05a5c', lipM: '#9c5c56' },
+    { id: 'wheatish_light', label: 'Light Wheat',hex: '#e2bc9a', sss: '#d2583e', blush: 'rgba(195,90,74,0.13)',  lipF: '#a45454', lipM: '#8e514a' },
+    { id: 'wheatish_gold',  label: 'Golden',     hex: '#d1a37b', sss: '#c44b32', blush: 'rgba(175,78,62,0.12)',  lipF: '#934a48', lipM: '#7e4842' },
+    { id: 'olive_med',      label: 'Olive Med',  hex: '#bd8c64', sss: '#b5402a', blush: 'rgba(155,68,54,0.11)',  lipF: '#854242', lipM: '#6e3d39' },
+    { id: 'caramel',        label: 'Caramel',    hex: '#a6744e', sss: '#9e3522', blush: 'rgba(140,56,42,0.10)',  lipF: '#763b3b', lipM: '#623532' },
+    { id: 'bronze',         label: 'Warm Bronze',hex: '#8e5d3b', sss: '#8c2c1b', blush: 'rgba(125,46,35,0.09)',  lipF: '#663434', lipM: '#542d2a' },
+    { id: 'deep_umber',     label: 'Rich Umber', hex: '#70452b', sss: '#782518', blush: 'rgba(110,38,30,0.09)',  lipF: '#572c2e', lipM: '#462626' },
+    { id: 'espresso',       label: 'Deep Melanin',hex: '#573521', sss: '#661f14', blush: 'rgba(92,30,24,0.08)',  lipF: '#4a2426', lipM: '#3b1f20' }
+  ];
+
+  var IRIS_COLORS = ['#2a1a12', '#3a2417', '#4a311d', '#5c3f22', '#261a14', '#4d3b26'];
+
+  function findTone(hexOrId) {
+    for (var i = 0; i < MELANIN_TONES.length; i++) {
+      if (MELANIN_TONES[i].id === hexOrId || MELANIN_TONES[i].hex.toLowerCase() === String(hexOrId || '').toLowerCase()) {
+        return MELANIN_TONES[i];
+      }
+    }
+    return MELANIN_TONES[2];
+  }
+
+  // Shared high-frequency procedural Skin Micro-Pore Bump & T-Zone Roughness Maps
+  var _poreBumpTex = null;
+  var _skinRoughTex = null;
+  function getSkinMicroMaps() {
+    if (_poreBumpTex && _skinRoughTex) return { bump: _poreBumpTex, rough: _skinRoughTex };
+    var sz = 256;
+
+    // 1) Micro-pores, fine skin grain & natural forehead/cheek texture
+    var cvB = document.createElement('canvas');
+    cvB.width = cvB.height = sz;
+    var gb = cvB.getContext('2d');
+    gb.fillStyle = '#808080';
+    gb.fillRect(0, 0, sz, sz);
+    for (var i = 0; i < 4200; i++) {
+      var px = (i * 97 + Math.floor(Math.sin(i * 1.7) * 23)) & 255;
+      var py = (i * 151 + Math.floor(Math.cos(i * 2.3) * 19)) & 255;
+      var r = (i % 7 === 0) ? 1.5 : 0.85;
+      gb.fillStyle = (i % 3 === 0) ? 'rgba(38,38,38,0.42)' : 'rgba(205,205,205,0.22)';
+      gb.beginPath(); gb.arc(px, py, r, 0, Math.PI * 2); gb.fill();
+    }
+    // Delicate skin tension lines around cheeks/forehead
+    gb.strokeStyle = 'rgba(60,60,60,0.10)';
+    gb.lineWidth = 0.8;
+    for (var fy = 80; fy < 160; fy += 9) {
+      gb.beginPath(); gb.moveTo(20, fy); gb.quadraticCurveTo(128, fy + ((fy % 2) ? 2 : -2), 236, fy); gb.stroke();
+    }
+    _poreBumpTex = new T.CanvasTexture(cvB);
+    _poreBumpTex.wrapS = _poreBumpTex.wrapT = T.RepeatWrapping;
+    _poreBumpTex.repeat.set(2, 2);
+
+    // 2) T-zone sebum/roughness variation (forehead/nose dewier = darker, cheeks/jaw matte = brighter)
+    var cvR = document.createElement('canvas');
+    cvR.width = cvR.height = sz;
+    var gr = cvR.getContext('2d');
+    gr.fillStyle = '#b4b4b4'; // ~0.70 matte base
+    gr.fillRect(0, 0, sz, sz);
+    // Slightly dewier T-zone (+Z face center is u=0.25 -> x=64)
+    var tz = gr.createRadialGradient(64, 122, 6, 64, 122, 54);
+    tz.addColorStop(0, 'rgba(90,90,90,0.58)');
+    tz.addColorStop(1, 'rgba(180,180,180,0.0)');
+    gr.fillStyle = tz; gr.fillRect(0, 0, sz, sz);
+    // Dewy lip & tear-line sheen zone
+    gr.fillStyle = 'rgba(55,55,55,0.6)';
+    gr.beginPath(); gr.ellipse(64, 154, 10, 4, 0, 0, Math.PI * 2); gr.fill();
+    // Micro-roughness pore speckle
+    for (var j = 0; j < 1800; j++) {
+      var rx = (j * 73) & 255, ry = (j * 131) & 255;
+      gr.fillStyle = (j % 2 === 0) ? 'rgba(255,255,255,0.08)' : 'rgba(60,60,60,0.08)';
+      gr.fillRect(rx, ry, 1.5, 1.5);
+    }
+    _skinRoughTex = new T.CanvasTexture(cvR);
+
+    if (G.PM_TEX_STREAM && G.PM_TEX_STREAM.trackDirect) {
+      G.PM_TEX_STREAM.trackDirect('skin_pore_bump', _poreBumpTex, sz, sz);
+      G.PM_TEX_STREAM.trackDirect('skin_tzone_rough', _skinRoughTex, sz, sz);
+    }
+    return { bump: _poreBumpTex, rough: _skinRoughTex };
+  }
+
+  // Inject real-time Subsurface Scattering (SSS) + Vellus Hair peach fuzz Fresnel into MeshStandardMaterial
+  function applySkinShader(mat, sssHex) {
+    try {
+      var sc = new T.Color(sssHex || '#cf5236');
+      mat.customProgramCacheKey = function() { return 'pm_skin_sss_v1'; };
+      mat.onBeforeCompile = function(shader) {
+        shader.uniforms.uSssColor = { value: sc };
+        shader.fragmentShader = 'uniform vec3 uSssColor;\n' + shader.fragmentShader;
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <dithering_fragment>',
+          [
+            '{',
+            '  vec3 _sn = normalize(normal);',
+            '  vec3 _sv = normalize(vViewPosition);',
+            '  float _ndv = max(dot(_sn, _sv), 0.0);',
+            '  // Vellus hair grazing sheen (fine peach fuzz catching rim light)',
+            '  float _vellus = pow(1.0 - _ndv, 3.6);',
+            '  gl_FragColor.rgb += mix(vec3(0.95, 0.80, 0.65), gl_FragColor.rgb + 0.25, 0.35) * _vellus * 0.13;',
+            '  // Warm dermal Subsurface Scattering (wrap-lit hemoglobin bleed & back-edge glow)',
+            '  vec3 _sl = normalize(vec3(0.45, 0.65, 0.55));',
+            '  float _ndl = dot(_sn, _sl);',
+            '  float _wrap = smoothstep(-0.50, 0.32, _ndl) * (1.0 - smoothstep(0.18, 0.78, _ndl));',
+            '  float _rimSSS = pow(1.0 - _ndv, 2.2) * (0.45 + 0.55 * max(dot(-_sl, _sv), 0.0));',
+            '  gl_FragColor.rgb += uSssColor * (_wrap * 0.14 + _rimSSS * 0.10) * (0.35 + gl_FragColor.rgb);',
+            '}',
+            '#include <dithering_fragment>'
+          ].join('\n')
+        );
+      };
+    } catch (_) {}
+    return mat;
+  }
+
   function headGeo() {
-    return geo('head_real', function() {
-      var g = new T.SphereGeometry(0.114, 20, 16);
+    return geo('head_real_v2', function() {
+      var g = new T.SphereGeometry(0.114, 24, 18);
       var a = g.attributes.position;
       for (var k = 0; k < a.count; k++) {
         var x = a.getX(k), y = a.getY(k), z = a.getZ(k);
-        var jaw = y < -0.01 ? 0.94 + y * 2.1 : (y > 0.04 ? 0.96 - (y - 0.04) * 0.4 : 1.0);
-        var chinZ = (y < -0.035 && z > 0.02) ? (-y - 0.035) * 0.22 : 0;
-        var browZ = (y > 0.015 && y < 0.05 && z > 0.07) ? 0.006 : 0;
-        var nose = z > 0.075 ? Math.max(0, 1 - Math.hypot(x * 1.15, y + 0.012) / 0.034) * 0.022 : 0;
-        a.setXYZ(k, x * 0.89 * jaw, y * 1.16, z * (y < -0.02 ? 0.92 : 0.98) + nose + chinZ + browZ);
+        var jaw = y < -0.01 ? 0.94 + y * 2.0 : (y > 0.04 ? 0.96 - (y - 0.04) * 0.38 : 1.0);
+        var chinZ = (y < -0.035 && z > 0.02) ? (-y - 0.035) * 0.24 : 0;
+        var browZ = (y > 0.018 && y < 0.052 && z > 0.072) ? 0.0065 : 0;
+        var cheek = (y > -0.022 && y < 0.012 && z > 0.05 && Math.abs(x) > 0.028) ? 0.0045 : 0;
+        var socket = (y > 0.006 && y < 0.028 && z > 0.08 && Math.abs(x) > 0.016 && Math.abs(x) < 0.046) ? -0.0042 : 0;
+        var nose = z > 0.074 ? Math.max(0, 1 - Math.hypot(x * 1.15, y + 0.011) / 0.034) * 0.024 : 0;
+        var lip = (y > -0.044 && y < -0.024 && z > 0.072) ? Math.max(0, 1 - Math.hypot(x * 1.6, y + 0.034) / 0.024) * 0.006 : 0;
+        a.setXYZ(k, x * 0.89 * jaw, y * 1.16, z * (y < -0.02 ? 0.92 : 0.98) + nose + chinZ + browZ + cheek + socket + lip);
       }
       g.computeVertexNormals();
       return g;
@@ -80,7 +198,6 @@
         g.fillRect(x, y, 2, 1);
       }
     }
-    // Soft thigh fade & lower hem shadow
     var gr = g.createLinearGradient(0, 0, 0, 128);
     gr.addColorStop(0.0, 'rgba(0,0,0,0.12)');
     gr.addColorStop(0.32, 'rgba(255,255,255,0.07)');
@@ -93,92 +210,261 @@
     return mats[k] = new T.MeshLambertMaterial({ map: tex });
   }
 
-  function skinMat(c) {
-    var k = 'sk2_' + c;
+  // Hyper-real PBR Skin Material with SSS, Micro-Pores, T-zone Roughness & Vellus Hair Sheen
+  function skinMat(toneOrHex) {
+    var tone = typeof toneOrHex === 'object' ? toneOrHex : findTone(toneOrHex);
+    var k = 'sk3_' + tone.hex;
     if (mats[k]) return mats[k];
-    return mats[k] = new T.MeshLambertMaterial({ color: c });
+    var maps = getSkinMicroMaps();
+    var m = new T.MeshStandardMaterial({
+      color: tone.hex,
+      roughness: 0.64,
+      metalness: 0.02,
+      bumpMap: maps.bump,
+      bumpScale: 0.0022,
+      roughnessMap: maps.rough,
+      envMap: E.getEnvMap(),
+      envMapIntensity: 0.32
+    });
+    return mats[k] = applySkinShader(m, tone.sss);
   }
 
-  // High-detail 512x512 SphereGeometry UV face texture (+Z front is u = 0.25 -> x = 128)
-  function faceMat(c, hairCol, isFemale) {
-    var k = 'fc2_' + c + '_' + hairCol + (isFemale ? '_f' : '_m');
+  // High-detail 512x512 Face Texture with Melanin Variation, Micro-Pores, Natural Asymmetry & Lip Detail
+  function faceMat(toneOrHex, hairCol, isFemale, seed) {
+    var tone = typeof toneOrHex === 'object' ? toneOrHex : findTone(toneOrHex);
+    var asymBucket = (seed || 0) % 6; // reuse textures smoothly across crowd while giving natural asymmetry
+    var k = 'fc3_' + tone.hex + '_' + hairCol + (isFemale ? '_f_' : '_m_') + asymBucket;
     if (mats[k]) return mats[k];
+
+    var r1 = D.hashSeed(asymBucket * 3.17 + 1.1) - 0.5;
+    var r2 = D.hashSeed(asymBucket * 7.41 + 2.3) - 0.5;
+    var r3 = D.hashSeed(asymBucket * 5.09 + 4.7) - 0.5;
+
     var cv = document.createElement('canvas');
     cv.width = cv.height = 512;
     var g = cv.getContext('2d');
-    g.fillStyle = c;
+    g.fillStyle = tone.hex;
     g.fillRect(0, 0, 512, 512);
 
-    // Subtle facial tonal gradient (forehead, cheeks, under-jaw shadow)
-    var cheekG = g.createRadialGradient(256, 256, 20, 256, 256, 256);
-    cheekG.addColorStop(0, 'rgba(255,255,255,0.04)');
-    cheekG.addColorStop(1, 'rgba(0,0,0,0.10)');
-    g.fillStyle = cheekG;
-    g.fillRect(0, 0, 512, 512);
+    // Melanin subcutaneous tonal variation (forehead slightly warmer, jaw darker, cheek blush)
+    var cheekG = g.createRadialGradient(256, 256, 24, 256, 256, 260);
+    cheekG.addColorStop(0, 'rgba(255,244,230,0.05)');
+    cheekG.addColorStop(1, 'rgba(28,12,8,0.12)');
+    g.fillStyle = cheekG; g.fillRect(0, 0, 512, 512);
 
-    // Back & top scalp base paint matching hair color so zero scalp seams show
+    // Micro-pore stippling across face skin
+    for (var pi = 0; pi < 2800; pi++) {
+      var sx = 52 + ((pi * 83) % 156);
+      var sy = 175 + ((pi * 137) % 168);
+      g.fillStyle = (pi % 3 === 0) ? 'rgba(32,14,10,0.06)' : 'rgba(255,238,220,0.04)';
+      g.fillRect(sx, sy, 1.4, 1.4);
+    }
+
+    // Fine vellus peach-fuzz glow dots along jaw/cheeks
+    g.fillStyle = 'rgba(255,240,210,0.03)';
+    g.fillRect(62, 260, 26, 48);
+    g.fillRect(168, 260, 26, 48);
+
+    // Back & top scalp base paint matching hair color (zero seams!)
     g.fillStyle = hairCol;
     g.fillRect(0, 0, 512, 162);
     g.fillRect(216, 150, 296, 165);
     g.fillRect(0, 150, 40, 165);
 
     var cx = 128; // +Z face center
-    // Soft cheek contour & bridge shading
-    g.fillStyle = 'rgba(0,0,0,0.06)';
-    g.beginPath(); g.ellipse(cx, 266, 7, 22, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = 'rgba(175,85,72,0.08)';
+    // Subtle bridge highlight & side nose contour
+    g.fillStyle = 'rgba(0,0,0,0.065)';
+    g.beginPath(); g.ellipse(cx - 7, 264, 5, 22, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(cx + 7, 264, 5, 22, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,245,235,0.09)';
+    g.beginPath(); g.ellipse(cx, 262, 3.2, 20, 0, 0, Math.PI * 2); g.fill();
+
+    // Subdermal cheek blush (melanin-matched hemoglobin tint!)
+    g.fillStyle = tone.blush;
     g.beginPath();
-    g.arc(cx - 34, 276, 16, 0, Math.PI * 2);
-    g.arc(cx + 34, 276, 16, 0, Math.PI * 2);
+    g.arc(cx - 33, 274 + r1 * 2, 17, 0, Math.PI * 2);
+    g.arc(cx + 33, 274 - r1 * 2, 17, 0, Math.PI * 2);
     g.fill();
 
-    // Eyes & eyebrows
-    [-24, 24].forEach(function(dx) {
-      var ex = cx + dx;
-      // Eyebrow
-      g.fillStyle = hairCol;
+    // Tiny natural freckle/beauty-mark asymmetry
+    if (asymBucket % 2 === 0) {
+      g.fillStyle = 'rgba(42,22,14,0.38)';
       g.beginPath();
-      g.ellipse(ex, 214, 14, isFemale ? 3.0 : 4.0, dx > 0 ? 0.08 : -0.08, 0, Math.PI * 2);
+      g.arc(cx + (r3 > 0 ? 22 : -26), 278 + r2 * 8, 1.4, 0, Math.PI * 2);
       g.fill();
-      // Eyelid crease & lash line
-      g.fillStyle = 'rgba(35,20,14,0.35)';
-      g.beginPath(); g.ellipse(ex, 232, 11, 6.2, 0, Math.PI, Math.PI * 2); g.fill();
-      // Sclera
-      g.fillStyle = '#f5f2ed';
-      g.beginPath(); g.ellipse(ex, 236, 10.5, 5.4, 0, 0, Math.PI * 2); g.fill();
-      // Iris & Pupil
-      g.fillStyle = '#332016';
-      g.beginPath(); g.arc(ex, 236, 5.2, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#120b08';
-      g.beginPath(); g.arc(ex, 236, 2.7, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#ffffff';
-      g.beginPath(); g.arc(ex - 1.6, 234.2, 1.4, 0, Math.PI * 2); g.fill();
+    }
+
+    // Eye sockets, individual eyebrow hairs, lash line & caruncle (3D eye spheres sit cleanly in front!)
+    [-1, 1].forEach(function(side) {
+      var dx = side * (23.5 + (side > 0 ? r1 * 1.4 : -r2 * 1.2));
+      var eyOff = side > 0 ? r2 * 1.8 : -r2 * 1.4;
+      var ex = cx + dx;
+      var ey = 236 + eyOff;
+
+      // Natural asymmetric eyebrow with individual fine hair strokes
+      g.strokeStyle = hairCol;
+      g.lineWidth = isFemale ? 1.5 : 1.9;
+      var bY = 213 + (side > 0 ? r1 * 2.2 : -r1 * 1.6);
+      for (var hs = -13; hs <= 13; hs += 2.2) {
+        g.beginPath();
+        var arch = -Math.pow(hs / 14, 2) * (isFemale ? 3.5 : 2.0);
+        g.moveTo(ex + hs, bY + arch + 2.5);
+        g.lineTo(ex + hs + side * 2.0, bY + arch - (isFemale ? 2.2 : 3.2));
+        g.stroke();
+      }
+      // Sclera (clean white visible cleanly at all angles & LODs)
+      g.fillStyle = '#f2ede6';
+      g.beginPath(); g.ellipse(ex, ey, 10.6, 5.1, 0, 0, Math.PI * 2); g.fill();
+      // Subtle upper eyelid cast shadow across top of sclera
+      g.fillStyle = 'rgba(40,22,16,0.22)';
+      g.beginPath(); g.ellipse(ex, ey - 1.5, 10.5, 3.6, 0, Math.PI, Math.PI * 2); g.fill();
+      // Limbal ring, radial iris & pupil
+      g.fillStyle = '#1b110c';
+      g.beginPath(); g.arc(ex, ey, 5.3, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#3b2416';
+      g.beginPath(); g.arc(ex, ey, 4.7, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#0c0705';
+      g.beginPath(); g.arc(ex, ey, 2.3, 0, Math.PI * 2); g.fill();
+      // Dual corneal catchlight reflections
+      g.fillStyle = 'rgba(255,255,255,0.92)';
+      g.beginPath(); g.arc(ex - 1.6, ey - 1.6, 1.35, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(235,245,255,0.5)';
+      g.beginPath(); g.arc(ex + 1.8, ey + 1.2, 0.7, 0, Math.PI * 2); g.fill();
+      // Upper eyelid crease & soft socket shadow
+      g.strokeStyle = 'rgba(30,14,10,0.44)';
+      g.lineWidth = 1.6;
+      g.beginPath(); g.arc(ex, ey + 2, 11.5, Math.PI * 1.15, Math.PI * 1.85); g.stroke();
+      // Dark upper lash line
+      g.strokeStyle = 'rgba(18,12,10,0.82)';
+      g.lineWidth = isFemale ? 2.6 : 1.9;
+      g.beginPath(); g.ellipse(ex, ey, 11.0, 5.1, 0, Math.PI * 1.06, Math.PI * 1.94); g.stroke();
+      // Inner tear-duct caruncle pink glint
+      g.fillStyle = 'rgba(205,105,105,0.72)';
+      g.beginPath(); g.arc(ex - side * 9.5, ey + 0.8, 1.9, 0, Math.PI * 2); g.fill();
+      // Lower wet tear-line sheen strip along lower lid
+      g.strokeStyle = 'rgba(255,245,242,0.52)';
+      g.lineWidth = 1.1;
+      g.beginPath(); g.ellipse(ex, ey + 3.4, 8.8, 1.6, 0, Math.PI * 0.12, Math.PI * 0.88); g.stroke();
+      // Subtle lower lash line
+      g.strokeStyle = 'rgba(60,28,20,0.28)';
+      g.lineWidth = 1.1;
+      g.beginPath(); g.ellipse(ex, ey + 4.3, 10.2, 1.8, 0, Math.PI * 0.14, Math.PI * 0.86); g.stroke();
     });
 
-    // Subtle nostrils
-    g.fillStyle = 'rgba(40,20,15,0.22)';
+    // Subtle nostrils with slight natural asymmetry
+    g.fillStyle = 'rgba(36,16,12,0.34)';
     g.beginPath();
-    g.arc(cx - 5, 282, 2.4, 0, Math.PI * 2);
-    g.arc(cx + 5, 282, 2.4, 0, Math.PI * 2);
+    g.ellipse(cx - 5.2, 282 + r3 * 0.8, 2.6, 1.8, -0.25, 0, Math.PI * 2);
+    g.ellipse(cx + 5.2, 282 - r3 * 0.8, 2.8, 1.9, 0.25, 0, Math.PI * 2);
     g.fill();
 
-    // Natural calm mouth
-    g.fillStyle = isFemale ? '#9c5250' : '#854c46';
+    // Detailed lips with cupid's bow, slight asymmetry, and vertical micro-creases
+    var mTilt = r1 * 1.8;
+    g.fillStyle = isFemale ? tone.lipF : tone.lipM;
     g.beginPath();
-    g.moveTo(cx - 16, 306);
-    g.quadraticCurveTo(cx, 303, cx + 16, 306);
-    g.quadraticCurveTo(cx, 313, cx - 16, 306);
+    g.moveTo(cx - 16.5, 306 + mTilt);
+    g.quadraticCurveTo(cx - 6, 300.5, cx, 303.2);
+    g.quadraticCurveTo(cx + 6, 300.5, cx + 16.5, 306 - mTilt);
+    g.quadraticCurveTo(cx, 314.5, cx - 16.5, 306 + mTilt);
     g.fill();
-    g.strokeStyle = 'rgba(45,18,16,0.45)';
-    g.lineWidth = 1.6;
+    // Gloss highlight on lower lip
+    g.fillStyle = 'rgba(255,235,232,0.20)';
+    g.beginPath(); g.ellipse(cx, 309.5, 8, 2.0, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(38,14,12,0.48)';
+    g.lineWidth = 1.5;
     g.beginPath();
-    g.moveTo(cx - 15, 306);
-    g.quadraticCurveTo(cx, 308, cx + 15, 306);
+    g.moveTo(cx - 15.5, 306 + mTilt);
+    g.quadraticCurveTo(cx, 307.6, cx + 15.5, 306 - mTilt);
     g.stroke();
 
     var tex = new T.CanvasTexture(cv);
     tex.encoding = T.sRGBEncoding;
-    return mats[k] = new T.MeshLambertMaterial({ map: tex });
+    var maps = getSkinMicroMaps();
+    var mat = new T.MeshStandardMaterial({
+      map: tex,
+      roughness: 0.72,
+      metalness: 0.01,
+      bumpMap: maps.bump,
+      bumpScale: 0.00085,
+      roughnessMap: maps.rough,
+      envMap: E.getEnvMap(),
+      envMapIntensity: 0.22
+    });
+    if (G.PM_TEX_STREAM && G.PM_TEX_STREAM.trackDirect) {
+      G.PM_TEX_STREAM.trackDirect('face_' + k, tex, 512, 512);
+    }
+    return mats[k] = applySkinShader(mat, tone.sss);
+  }
+
+  // Realistic 3D Corneal Eye Material (iris fibers, limbal ring, pupil, sharp corneal specular + PMREM reflection!)
+  function eyeMat(irisHex) {
+    var k = 'eye_' + irisHex;
+    if (mats[k]) return mats[k];
+    var sz = 128;
+    var cv = document.createElement('canvas');
+    cv.width = cv.height = sz;
+    var g = cv.getContext('2d');
+    g.fillStyle = '#f3eee8';
+    g.fillRect(0, 0, sz, sz);
+    // Faint sclera capillary veins near edges
+    g.strokeStyle = 'rgba(195,90,85,0.18)';
+    g.lineWidth = 1;
+    for (var v = 0; v < 8; v++) {
+      g.beginPath();
+      g.moveTo(v < 4 ? 0 : sz, 48 + (v % 4) * 10);
+      g.quadraticCurveTo(v < 4 ? 22 : sz - 22, 64 + ((v % 2) ? 8 : -8), v < 4 ? 38 : sz - 38, 64);
+      g.stroke();
+    }
+    var cx = sz * 0.25; // +Z center on SphereGeometry
+    var cy = sz * 0.5;
+    // Outer limbal ring
+    g.fillStyle = '#18100c';
+    g.beginPath(); g.arc(cx, cy, 18.5, 0, Math.PI * 2); g.fill();
+    // Iris melanin base + radial fibers
+    g.fillStyle = irisHex;
+    g.beginPath(); g.arc(cx, cy, 16.5, 0, Math.PI * 2); g.fill();
+    for (var ang = 0; ang < 36; ang++) {
+      var a = (ang / 36) * Math.PI * 2;
+      g.strokeStyle = (ang % 2 === 0) ? 'rgba(225,180,120,0.22)' : 'rgba(20,10,6,0.28)';
+      g.lineWidth = 1.0;
+      g.beginPath();
+      g.moveTo(cx + Math.cos(a) * 6.5, cy + Math.sin(a) * 6.5);
+      g.lineTo(cx + Math.cos(a) * 16, cy + Math.sin(a) * 16);
+      g.stroke();
+    }
+    // Sharp jet-black pupil
+    g.fillStyle = '#090605';
+    g.beginPath(); g.arc(cx, cy, 7.6, 0, Math.PI * 2); g.fill();
+    // Dual corneal catchlight reflections (sky window + warm key sun)
+    g.fillStyle = 'rgba(255,255,255,0.92)';
+    g.beginPath(); g.arc(cx - 4.8, cy - 5.2, 3.0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(235,245,255,0.55)';
+    g.beginPath(); g.arc(cx + 5.2, cy + 3.6, 1.5, 0, Math.PI * 2); g.fill();
+
+    var tex = new T.CanvasTexture(cv);
+    tex.encoding = T.sRGBEncoding;
+    return mats[k] = new T.MeshStandardMaterial({
+      map: tex,
+      roughness: 0.04,
+      metalness: 0.06,
+      envMap: E.getEnvMap(),
+      envMapIntensity: 1.75
+    });
+  }
+
+  // Wet glistening tear-line material along lower eyelid rim
+  function tearLineMat() {
+    var k = 'tear_wet_v1';
+    if (mats[k]) return mats[k];
+    return mats[k] = new T.MeshStandardMaterial({
+      color: 0xf7e4e0,
+      roughness: 0.02,
+      metalness: 0.25,
+      transparent: true,
+      opacity: 0.72,
+      envMap: E.getEnvMap(),
+      envMapIntensity: 2.2
+    });
   }
 
   function shoeMat(c) {
@@ -189,7 +475,7 @@
     var g = cv.getContext('2d');
     g.fillStyle = c;
     g.fillRect(0, 0, 64, 64);
-    g.fillStyle = '#e8eaee'; // Clean white midsole trim (matching image.png & image_2.png sneakers!)
+    g.fillStyle = '#e8eaee';
     g.fillRect(0, 50, 64, 14);
     g.fillStyle = 'rgba(0,0,0,0.14)';
     g.fillRect(0, 48, 64, 2);
@@ -226,27 +512,30 @@
     var pal = tp ? tp.pal[Math.floor(D.hashSeed(n * 4.7) * tp.pal.length) % tp.pal.length] : null;
     var topCol = playerPreset ? playerPreset.top : (pal ? pal[0] : s.top);
     var lowCol = playerPreset ? playerPreset.bottom : (pal ? pal[1] : s.bottom);
-    var skinCol = playerPreset ? playerPreset.skin : s.skin;
+    // Melanin variation seeded naturally across every NPC (and customizable for player!)
+    var tone = playerPreset ? findTone(playerPreset.skin) : MELANIN_TONES[Math.floor(D.hashSeed(n * 6.31 + 1.4) * MELANIN_TONES.length) % MELANIN_TONES.length];
+    var skinCol = tone.hex;
     var shoeCol = playerPreset ? playerPreset.shoe : (s.shoe || '#26282e');
     var top = clothMat(topCol);
     var low = denimMat(lowCol);
-    var sk = skinMat(skinCol);
+    var sk = skinMat(tone);
     var isElderly = !playerPreset && tp === D.NPC_TYPES.elderly;
-    var hairCol = playerPreset ? playerPreset.hair : (isElderly || (n % 9 === 0) ? '#7a756f' : HAIR_COLORS[n % HAIR_COLORS.length]);
-    var hair = E.M(hairCol, { rough: 0.85 });
+    var hairCol = playerPreset ? playerPreset.hair : (isElderly || (n % 9 === 0) ? '#6e6a64' : HAIR_COLORS[n % HAIR_COLORS.length]);
+    var hair = E.M(hairCol, { pbr: true, metal: 0.04, rough: 0.88, env: 0.15 });
 
     var woman = playerPreset
       ? (playerPreset.gender === 'female')
       : (tp ? (tp === D.NPC_TYPES.shopper || tp === D.NPC_TYPES.elderly ? D.hashSeed(n * 2.71) > 0.42 : D.hashSeed(n * 1.93) > 0.52) : !!s.w);
 
     var fullSleeve = playerPreset ? !!playerPreset.fullSleeve : (D.hashSeed(n * 3.17) > 0.42);
+    var irisHex = IRIS_COLORS[Math.floor(D.hashSeed(n * 9.13) * IRIS_COLORS.length) % IRIS_COLORS.length];
 
     var lod = new T.LOD();
     var g = new T.Group();
     var far = new T.Group();
     var J = { leg: [], knee: [], arm: [], elbow: [] };
 
-    // Sleek Anatomical Torso (no boxy pads or sticking ball joints!)
+    // Sleek Anatomical Torso
     var torsoKey = woman ? 'torso_f_v3' : 'torso_m_v3';
     var torsoPts = woman
       ? [[0,0],[0.132,0],[0.122,0.13],[0.115,0.25],[0.148,0.40],[0.155,0.49],[0.115,0.55],[0.052,0.58],[0,0.59]]
@@ -254,34 +543,50 @@
     var torso = msh(g, lathe(torsoKey, torsoPts), top, 0, 0.89, 0);
     torso.scale.set(1.0, 1.0, woman ? 0.61 : 0.65);
 
-    // Crew-neck collar rim + natural neck
+    // Crew-neck collar rim + natural SSS neck
     msh(g, lathe('neck_v3', [[0.046,0],[0.042,0.115]]), sk, 0, 1.465, 0);
-    var hM = msh(g, headGeo(), faceMat(skinCol, hairCol, woman), 0, 1.635, 0);
+    var hM = msh(g, headGeo(), faceMat(tone, hairCol, woman, n), 0, 1.635, 0);
 
-    // Natural Ears
+    // Subtle 3D glossy corneal reflection domes right over the crisp painted eyes (zero cheek clipping!)
+    var eyeGeo = geo('cornea_cap_v2', function() { return new T.SphereGeometry(0.0118, 12, 10); });
+    var corneaMat = mats.cornea_v2 || (mats.cornea_v2 = new T.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.02,
+      metalness: 0.08,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+      envMap: E.getEnvMap(),
+      envMapIntensity: 2.2
+    }));
+    var asymY = (D.hashSeed(n * 4.3) - 0.5) * 0.0014;
+    [-1, 1].forEach(function(side) {
+      var eyMesh = msh(hM, eyeGeo, corneaMat, side * 0.0285, 0.017 + side * asymY, 0.100);
+      eyMesh.scale.set(1.12, 0.62, 0.45);
+    });
+
+    // Natural Ears with subtle organic asymmetry
     var earGeo = geo('ear_v3', function() { return new T.SphereGeometry(0.022, 8, 6); });
     [-1, 1].forEach(function(ek) {
-      var ear = msh(hM, earGeo, sk, ek * 0.102, -0.004, -0.01);
+      var ear = msh(hM, earGeo, sk, ek * 0.102, -0.004 + ek * asymY, -0.01);
       ear.scale.set(0.45, 0.95, 0.65);
     });
 
-    // Sculpted Natural Hair hugging skull (cropped brunette male vs center-part ponytail female)
-    var hairCrown = msh(g, geo('hcrown_v3', function() {
-      return new T.SphereGeometry(0.118, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.44);
-    }), hair, 0, 1.646, -0.008);
-    hairCrown.scale.set(0.93, 1.13, 1.02);
-    hairCrown.rotation.x = -0.34;
+    // Sculpted Natural Hair hugging skull tightly (zero gap above brow!)
+    var hairCrown = msh(g, geo('hcrown_v4', function() {
+      return new T.SphereGeometry(0.118, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.46);
+    }), hair, 0, 1.632, -0.010);
+    hairCrown.scale.set(0.95, 1.11, 1.04);
+    hairCrown.rotation.x = -0.36;
 
     if (woman) {
-      // Smooth low ponytail resting behind upper back (image_2.png)
       msh(g, lathe('ponytail_v3', [[0,0],[0.016,0.02],[0.028,0.12],[0.032,0.22],[0.018,0.29],[0,0.31]]), hair, 0, 1.32, -0.105).rotation.x = -0.16;
     } else {
-      // Subtle top swept volume for short styled male hair (image.png)
-      var topWave = msh(g, geo('mwave_v3', function() { return new T.SphereGeometry(0.088, 12, 8); }), hair, 0, 1.725, 0.015);
-      topWave.scale.set(0.92, 0.48, 1.12);
+      var topWave = msh(g, geo('mwave_v4', function() { return new T.SphereGeometry(0.090, 12, 8); }), hair, 0, 1.714, 0.006);
+      topWave.scale.set(0.92, 0.42, 1.08);
     }
 
-    // Seamless Tucked Joints & Tapered Denim/Casual Limbs (NO oversized ball joints!)
+    // Seamless Tucked Joints & Tapered Denim/Casual Limbs
     var shoulderX = woman ? 0.156 : 0.175;
     var sleeveKey = fullSleeve ? 'up_long_v3' : 'up_short_v3';
     var sleevePts = fullSleeve
@@ -289,30 +594,23 @@
       : [[0,-0.155],[0.046,-0.15],[0.049,-0.02],[0.036,0.03],[0,0.04]];
     var upperSkinKey = 'up_skin_v3';
     var handGeo = geo('hand_v3', function() { return new T.BoxGeometry(0.028, 0.092, 0.064); });
-    var shoeGeo = geo('shoe_v3', function() {
-      var sg = new T.BoxGeometry(0.092, 0.068, 0.222);
-      return sg;
-    });
+    var shoeGeo = geo('shoe_v3', function() { return new T.BoxGeometry(0.092, 0.068, 0.222); });
     var elbCapGeo = geo('ecap_v3', function() { return new T.SphereGeometry(0.035, 8, 6); });
     var hipCol = clothMat(topCol);
     var shMat = shoeMat(shoeCol);
 
     [-1, 1].forEach(function(k) {
-      // Hip & Seamless Leg (hip y = 0.900 -> knee -0.440 = 0.460 -> shoe bottom -0.460 = 0.000m!)
       var hip = joint(g, k * (woman ? 0.078 : 0.082), 0.900);
       var knee = joint(hip, 0, -0.440);
       msh(hip, lathe('thigh_v3', [[0,-0.45],[0.056,-0.44],[0.074,-0.08],[0.064,0.02],[0,0.035]]), low);
       msh(knee, elbCapGeo, low, 0, 0, 0);
       msh(knee, lathe('shin_v3', [[0,-0.435],[0.042,-0.43],[0.054,-0.14],[0.052,0],[0,0.02]]), low);
-      // Shoe bottom = -0.426 - 0.034 = -0.460 -> total height at foot = 0.000m!
       msh(knee, shoeGeo, shMat, 0, -0.426, 0.042);
 
-      // Shoulder tucked INSIDE chest contour (zero sticking balls!)
       var sh = joint(g, k * shoulderX, 1.385);
       var el = joint(sh, 0, -0.265);
       sh.rotation.z = k * 0.045;
 
-      // Sleeve + Arm
       msh(sh, lathe(sleeveKey, sleevePts), hipCol);
       if (!fullSleeve) {
         msh(sh, lathe(upperSkinKey, [[0,-0.27],[0.035,-0.265],[0.042,-0.14],[0,-0.14]]), sk);
@@ -346,15 +644,13 @@
 
     if (!playerPreset && tp) {
       var a1 = tp.acc;
-      // 1. Bags & Carry
       if (a1 === 'briefcase' && rA < 0.55) {
         msh(J.elbow[0], geo('brf', function() { return new T.BoxGeometry(0.26, 0.19, 0.065); }), E.M(['#2a221c','#1e2228','#4e3422'][Math.floor(rA * 19) % 3]), 0, -0.37, 0.04);
-        if (rC < 0.45) { // insulated coffee tumbler in other hand
+        if (rC < 0.45) {
           msh(J.elbow[1], geo('cup', function() { return new T.CylinderGeometry(0.030, 0.024, 0.13, 8); }), E.M('#c8c2b6'), 0, -0.31, 0.055);
           msh(J.elbow[1], geo('cuplid', function() { return new T.CylinderGeometry(0.032, 0.032, 0.02, 8); }), E.M('#1f2228'), 0, -0.24, 0.055);
         } else if (rD < 0.4) phAdd();
       } else if (a1 === 'briefcase') {
-        // Laptop sleeve / messenger crossbody bag
         msh(g, geo('msg', function() { return new T.BoxGeometry(0.24, 0.19, 0.075); }), E.M('#24272e'), rB < 0.5 ? 0.22 : -0.22, 0.94, 0.03);
         msh(g, geo('strap_d', function() { return new T.BoxGeometry(0.025, 0.54, 0.02); }), E.M('#1c1d22'), rB < 0.5 ? 0.06 : -0.06, 1.24, 0.105).rotation.z = rB < 0.5 ? -0.58 : 0.58;
       }
@@ -362,18 +658,15 @@
       if (a1 === 'backpack') {
         if (!isSeated && rA < 0.55) {
           bpAdd();
-          // Optional water bottle or folded umbrella tucked into backpack side pocket
           if (rB > 0.45) {
             msh(g, geo('bttl', function() { return new T.CylinderGeometry(0.026, 0.026, 0.18, 7); }), E.M('#9aa6b2', { pbr: true, metal: 0.75, rough: 0.25 }), 0.15, 1.13, -0.17);
           } else {
             msh(g, geo('umb_p', function() { return new T.CylinderGeometry(0.018, 0.022, 0.28, 7); }), E.M('#1e2a42'), -0.15, 1.18, -0.17);
           }
         } else if (!isSeated && rA < 0.78) {
-          // Acoustic guitar gig bag
           msh(g, geo('guitar', function() { return new T.BoxGeometry(0.28, 0.74, 0.10); }), E.M('#1e2026'), 0, 1.22, -0.18).rotation.z = 0.12;
           msh(g, geo('gneck', function() { return new T.BoxGeometry(0.07, 0.28, 0.06); }), E.M('#1e2026'), -0.07, 1.66, -0.18).rotation.z = 0.12;
         } else {
-          // Baseball cap for college student
           msh(g, geo('cap_d', function() { return new T.SphereGeometry(0.124, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.45); }), E.M(['#1d2d44','#3d4a3d','#25272d'][n % 3]), 0, 1.675, 0);
           msh(g, geo('cap_b', function() { return new T.BoxGeometry(0.14, 0.014, 0.09); }), E.M(['#1d2d44','#3d4a3d','#25272d'][n % 3]), 0, 1.688, 0.125).rotation.x = 0.12;
         }
@@ -382,7 +675,6 @@
       if (a1 === 'camera') {
         msh(g, geo('cam', function() { return new T.BoxGeometry(0.085, 0.065, 0.05); }), E.M('#17181c'), 0, 1.3, 0.13);
         if (!isSeated && rA < 0.65) {
-          // Rolling carry-on suitcase beside traveler (resting on floor y=0!)
           msh(g, geo('suitc', function() { return new T.BoxGeometry(0.32, 0.48, 0.20); }), E.M(['#262d38','#485260','#3b2a2a'][n % 3]), 0.36, 0.28, 0.02);
           msh(g, geo('suith', function() { return new T.BoxGeometry(0.14, 0.34, 0.02); }), E.M('#9098a4'), 0.36, 0.66, 0.02);
           [-0.12, 0.12].forEach(function(wx) {
@@ -395,18 +687,15 @@
       if (a1 === 'cane') {
         msh(J.elbow[1], geo('cane', function() { return new T.CylinderGeometry(0.012, 0.018, 0.62, 6); }), E.M('#6e4a28'), 0, -0.34, 0.03).rotation.x = -0.04;
         if (rB > 0.5) {
-          // Folded newspaper tucked in left hand
           msh(J.elbow[0], geo('news', function() { return new T.BoxGeometry(0.18, 0.24, 0.024); }), E.M('#dad6cc'), 0, -0.34, 0.05).rotation.x = -0.45;
         }
       }
 
       if (a1 === 'bags') {
         if (rA < 0.52) {
-          // Canvas tote bag / reusable green grocery tote
           msh(J.elbow[0], geo('tote', function() { return new T.BoxGeometry(0.24, 0.28, 0.08); }), E.M(rB > 0.5 ? '#ded8c8' : '#588c52'), 0, -0.38, 0.02);
           if (rC > 0.4) shbAdd(1);
         } else if (!isSeated && rA < 0.85) {
-          // Wheeled shopping trolley bag
           msh(g, geo('trol', function() { return new T.BoxGeometry(0.26, 0.46, 0.20); }), E.M('#30435c'), -0.34, 0.28, 0.02);
           msh(g, geo('trolh', function() { return new T.BoxGeometry(0.14, 0.36, 0.025); }), E.M('#1f2228'), -0.34, 0.66, 0.02);
           msh(g, geo('trolw', function() { return new T.CylinderGeometry(0.045, 0.045, 0.03, 7); }), E.M('#1b1c1f'), -0.47, 0.045, -0.04).rotation.z = Math.PI / 2;
@@ -421,22 +710,18 @@
         hpAdd();
         if (rD < 0.65) phAdd();
         else if (rB < 0.5) {
-          // Full folded umbrella held in hand
           msh(J.elbow[0], geo('umb_f', function() { return new T.CylinderGeometry(0.016, 0.022, 0.72, 7); }), E.M('#222630'), 0, -0.42, 0.02).rotation.x = 0.08;
         }
       }
 
       if (a1 !== 'phones' && rC < 0.16) hpAdd();
       else if (a1 !== 'phones' && rC < 0.30) {
-        // Neckband earphones collar ring
         msh(g, geo('neckb', function() { return new T.TorusGeometry(0.072, 0.008, 6, 12); }), E.M('#1a1c22'), 0, 1.48, 0.01).rotation.x = Math.PI / 2;
       }
       if (rD > 0.72 && woman) {
-        // Soft knit scarf draped gently around neck
         msh(g, geo('scarf', function() { return new T.TorusGeometry(0.078, 0.022, 7, 12); }), E.M(['#8a929c','#9e4c52','#c8b698'][n % 3]), 0, 1.47, 0.005).rotation.x = Math.PI / 2;
       }
       if (rC > 0.80 && a1 !== 'phones' && a1 !== 'cane' && a1 !== 'briefcase' && a1 !== 'bags') {
-        // Paperback book in free left hand
         msh(J.elbow[0], geo('book', function() { return new T.BoxGeometry(0.13, 0.18, 0.028); }), E.M(['#c8c0a8','#364c6b','#70403a'][n % 3]), 0, -0.32, 0.06).rotation.x = -0.65;
       }
     }
@@ -459,6 +744,7 @@
     lod.userData.gender = woman ? 'female' : 'male';
     lod.userData.ageGroup = isElderly ? 'elderly' : (tp === D.NPC_TYPES.student ? 'youth' : 'adult');
     lod.userData.voiceId = n;
+    lod.userData.melaninId = tone.id;
     p.add(lod);
     return lod;
   }
@@ -468,16 +754,18 @@
     return 1.00 - 0.412 * sc;
   }
 
-  function walkPose(o, t) {
+  function walkPose(o, t, sprint) {
     var J = o.userData.j;
-    var kBlend = 0.24;
+    var kBlend = sprint ? 0.30 : 0.24;
+    var freq = sprint ? 8.6 : 5.6;
+    var amp = sprint ? 0.68 : 0.46;
     for (var k = 0; k < 2; k++) {
-      var ph = t * 5.6 + k * Math.PI;
+      var ph = t * freq + k * Math.PI;
       var a = Math.sin(ph);
-      var tl = a * 0.46;
-      var tk = Math.max(0, -Math.cos(ph)) * 0.72;
-      var ta = -a * 0.36;
-      var te = -0.22 - Math.max(0, -a) * 0.28;
+      var tl = a * amp;
+      var tk = Math.max(0, -Math.cos(ph)) * (sprint ? 1.05 : 0.72);
+      var ta = -a * (sprint ? 0.58 : 0.36);
+      var te = (sprint ? -0.85 : -0.22) - Math.max(0, -a) * 0.28;
       J.leg[k].rotation.x += (tl - J.leg[k].rotation.x) * kBlend;
       J.knee[k].rotation.x += (tk - J.knee[k].rotation.x) * kBlend;
       J.arm[k].rotation.x += (ta - J.arm[k].rotation.x) * kBlend;
@@ -488,7 +776,6 @@
     }
   }
 
-  // Smooth damped pose blending with subtle breathing idle (eliminates stiff robot snapping!)
   function pose(o, sit, phone) {
     var J = o.userData.j;
     var kBlend = 0.18;
@@ -620,7 +907,6 @@
 
   var CHAT_RATE = [0.08,0.06,0.05,0.05,0.08,0.12,0.25,0.35,0.3,0.4,0.5,0.55,0.55,0.5,0.45,0.45,0.5,0.45,0.4,0.3,0.2,0.15,0.1,0.08];
 
-  // Richer 36-commuter coach crowd with exact seated floor height per scale and standing aisle positions
   function createCoachCrowd(coachGroup, seats, doorZs) {
     var riders = [];
     for (var n = 0; n < 36; n++) {
@@ -713,7 +999,7 @@
   function tickCrowd(riders, platPeople, nowSec, lineKey, showBubbles, camPos) {
     var t = performance.now() / 1000;
     if (activeBubbles.length) updateBubbles(t, camPos);
-    if (t - _lastCrowdTick < 0.066) return; // 15 Hz crowd logic keeps 200 FPS CPU budget < 1ms!
+    if (t - _lastCrowdTick < 0.066) return;
     _lastCrowdTick = t;
 
     var hr = ((nowSec / 3600) % 24 + 24) % 24;
@@ -758,6 +1044,7 @@
 
   G.PM_NPC = {
     PLAYER_PRESETS: PLAYER_PRESETS,
+    MELANIN_TONES: MELANIN_TONES,
     person: person,
     seatYFor: seatYFor,
     walkPose: walkPose,

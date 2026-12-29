@@ -1,0 +1,255 @@
+// ---------- Runtime OpenStreetMap / Overpass Turbo Loader, PMPML Bus Stops, Parking Lots & Urban Vegetation ----------
+(function(G) {
+  "use strict";
+
+  var T = G.THREE;
+  var E = G.PM_3D;
+
+  var ORIGIN_LAT = 18.6280;
+  var ORIGIN_LON = 73.8007;
+  var M_PER_DEG_LAT = 110574.0;
+  var M_PER_DEG_LON = 111320.0 * Math.cos(ORIGIN_LAT * Math.PI / 180);
+  var GY = -14.0;
+
+  function projectLatLon(lat, lon) {
+    return [
+      (lon - ORIGIN_LON) * M_PER_DEG_LON,
+      (ORIGIN_LAT - lat) * M_PER_DEG_LAT
+    ];
+  }
+
+  function makeBadgeTex(title, sub, bg, fg, accent) {
+    var cv = document.createElement('canvas');
+    cv.width = 256; cv.height = 96;
+    var g = cv.getContext('2d');
+    g.fillStyle = bg || '#133a6b';
+    g.fillRect(0, 0, 256, 96);
+    g.fillStyle = accent || '#ff9020';
+    g.fillRect(0, 0, 256, 10);
+    g.fillStyle = fg || '#ffffff';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '800 24px system-ui, sans-serif';
+    g.fillText(title, 128, 40, 238);
+    g.fillStyle = accent || '#cfe8ff';
+    g.font = '600 14px system-ui, sans-serif';
+    g.fillText(sub, 128, 70, 238);
+    var tex = new T.CanvasTexture(cv);
+    tex.encoding = T.sRGBEncoding;
+    return tex;
+  }
+
+  function buildMobilityExtras(parentScene) {
+    var root = new T.Group();
+    root.name = 'puneMobilityAndOsm';
+    parentScene.add(root);
+
+    var darkSteel = E.M(0x232832);
+    var busBlue = E.M(0x165a9c);
+    var busOrange = E.M(0xf27d1c);
+    var bayMat = E.M(0x22262e);
+    var stripeMat = E.M(0xe6e8ec, { basic: true });
+    var roofMat = E.M(0x2a6a8c, { pbr: true, metal: 0.45, rough: 0.35 });
+    var trunkMat = E.M(0x5a3e28);
+    var leafRain = E.M(0x2e6426);
+    var leafGulmohar = E.M(0xd94822);
+
+    var busSignMat = new T.MeshBasicMaterial({ map: makeBadgeTex('PMPML BUS STOP', 'BRTS · METRO FEEDER', '#0f386b', '#ffffff', '#ff9820'), side: T.DoubleSide });
+    var parkSignMat = new T.MeshBasicMaterial({ map: makeBadgeTex('P · PARKING', 'METRO 2W / 4W BAY', '#163c68', '#ffffff', '#22d3ee'), side: T.DoubleSide });
+
+    // Key civic PMPML Bus Stops & Feeder Bays
+    var busStops = [
+      { x: 20,  z: 4,   name: 'PCMC Metro Feeder Stop' },
+      { x: -24, z: 36,  name: 'Pimpri Highway Stop' },
+      { x: 40,  z: 390, name: 'Shivajinagar Bus Stand' },
+      { x: 112, z: 545, name: 'Shaniwar Wada Stop' },
+      { x: 258, z: 432, name: 'Pune Station Bus Depot' },
+      { x: 332, z: 405, name: 'Koregaon Park Stop' },
+      { x: -676,z: -8,  name: 'Hinjawadi Ph1 Bus Stop' }
+    ];
+    busStops.forEach(function(bs, idx) {
+      var bg = new T.Group();
+      bg.position.set(bs.x, GY, bs.z);
+      root.add(bg);
+      E.box(bg, bayMat, 4.0, 0.12, 8.8, 0, 0.06, 0);
+      E.box(bg, roofMat, 2.2, 0.16, 6.2, 1.0, 2.8, 0);
+      E.box(bg, darkSteel, 0.14, 2.8, 0.14, 1.8, 1.4, -2.6);
+      E.box(bg, darkSteel, 0.14, 2.8, 0.14, 1.8, 1.4, 2.6);
+      E.box(bg, E.M(0x4b535e), 0.55, 0.45, 3.6, 1.3, 0.3, 0); // bench
+      var s = new T.Mesh(new T.PlaneGeometry(2.8, 1.05), busSignMat);
+      s.position.set(0.0, 3.45, 0); s.rotation.y = Math.PI / 2; bg.add(s);
+      // Parked PMPML feeder bus at alternate stops
+      if (idx % 2 === 0) {
+        E.box(bg, busBlue, 2.45, 1.65, 9.2, -2.8, 1.25, 0);
+        E.box(bg, busOrange, 2.47, 1.15, 9.2, -2.8, 2.4, 0);
+        E.box(bg, E.M(0x162430), 2.50, 0.85, 8.2, -2.8, 2.35, 0);
+      }
+    });
+
+    // Designated Parking Lots (2W + 4W bays near Metro & major hubs)
+    var parkings = [
+      { x: -24, z: -26, w: 14, d: 20 },
+      { x: 22,  z: -32, w: 12, d: 18 },
+      { x: 168, z: 560, w: 16, d: 22 },
+      { x: 280, z: 465, w: 18, d: 24 },
+      { x: -325,z: 270, w: 16, d: 20 }
+    ];
+    parkings.forEach(function(pk) {
+      var pg = new T.Group();
+      pg.position.set(pk.x, GY, pk.z);
+      root.add(pg);
+      E.box(pg, bayMat, pk.w, 0.08, pk.d, 0, 0.04, 0);
+      // Painted parking stalls
+      for (var bz = -pk.d * 0.4; bz <= pk.d * 0.4; bz += 3.2) {
+        E.box(pg, stripeMat, pk.w * 0.42, 0.02, 0.14, -pk.w * 0.22, 0.095, bz);
+        E.box(pg, stripeMat, pk.w * 0.42, 0.02, 0.14, pk.w * 0.22, 0.095, bz);
+      }
+      // Parked scooters & sedans
+      var carCols = [0xd8dce0, 0x26486e, 0x8c2a26, 0x3b424c];
+      for (var c = 0; c < 4; c++) {
+        E.box(pg, E.M(carCols[c % carCols.length]), 1.75, 1.18, 4.0, (c % 2 === 0 ? -pk.w * 0.24 : pk.w * 0.24), 0.65, -pk.d * 0.3 + Math.floor(c / 2) * 6.4);
+      }
+      E.box(pg, darkSteel, 0.16, 3.2, 0.16, 0, 1.6, -pk.d * 0.48);
+      var ps = new T.Mesh(new T.PlaneGeometry(2.6, 1.0), parkSignMat);
+      ps.position.set(0, 3.1, -pk.d * 0.48 - 0.1); ps.rotation.y = Math.PI; pg.add(ps);
+    });
+
+    // Multi-species Pune Avenue Vegetation (Rain Trees & flowering Gulmohars — instanced!)
+    var vegCount = 48;
+    var trunks = new T.InstancedMesh(new T.CylinderGeometry(0.24, 0.36, 4.2, 6), trunkMat, vegCount);
+    var crowns = new T.InstancedMesh(new T.SphereGeometry(2.8, 8, 6), leafRain, Math.ceil(vegCount * 0.72));
+    var gulms = new T.InstancedMesh(new T.SphereGeometry(2.5, 8, 6), leafGulmohar, Math.floor(vegCount * 0.28));
+    var d = new T.Object3D();
+    var ci = 0, gi = 0;
+    for (var i = 0; i < vegCount; i++) {
+      var side = (i % 2 === 0) ? 1 : -1;
+      var tx = side * (22 + ((i * 7) % 14));
+      var tz = -160 + i * 22;
+      if (Math.abs(tx) < 44 && tz > -56 && tz < 68) { tx += side * 26; }
+      d.position.set(tx, GY + 2.1, tz); d.scale.set(1, 1, 1); d.updateMatrix();
+      trunks.setMatrixAt(i, d.matrix);
+      if (i % 4 === 0 && gi < gulms.count) {
+        d.position.set(tx, GY + 5.2, tz); d.scale.set(1.25, 0.65, 1.15); d.updateMatrix();
+        gulms.setMatrixAt(gi++, d.matrix);
+      } else if (ci < crowns.count) {
+        d.position.set(tx, GY + 5.4, tz); d.scale.set(1.35, 0.72, 1.25); d.updateMatrix();
+        crowns.setMatrixAt(ci++, d.matrix);
+      }
+    }
+    trunks.instanceMatrix.needsUpdate = true;
+    crowns.instanceMatrix.needsUpdate = true;
+    gulms.instanceMatrix.needsUpdate = true;
+    root.add(trunks, crowns, gulms);
+
+    // Dynamic OSM / Overpass Turbo Layer
+    var osmGroup = new T.Group();
+    osmGroup.name = 'osmImportedLayer';
+    root.add(osmGroup);
+
+    function clearGroup(grp) {
+      while (grp.children.length) {
+        var ch = grp.children.pop();
+        if (ch.geometry && ch.geometry.dispose && ch.geometry !== E.BG) ch.geometry.dispose();
+      }
+    }
+
+    function normalizeOsm(raw) {
+      if (raw && raw.buildings && raw.roads) return raw; // already converted by tools/fetch_pune_osm.py
+      var nodes = {};
+      var els = (raw && raw.elements) || [];
+      for (var i = 0; i < els.length; i++) {
+        if (els[i].type === 'node' && els[i].lat != null && els[i].lon != null) {
+          nodes[els[i].id] = [els[i].lat, els[i].lon];
+        }
+      }
+      var roads = [], buildings = [], busStops = [], parkings = [], trees = [];
+      for (var j = 0; j < els.length; j++) {
+        var el = els[j], tags = el.tags || {};
+        if (el.type === 'node' && el.lat != null) {
+          var pt = projectLatLon(el.lat, el.lon);
+          if (tags.highway === 'bus_stop') busStops.push({ x: pt[0], z: pt[1], name: tags.name || 'Bus Stop' });
+          else if (tags.amenity === 'parking') parkings.push({ x: pt[0], z: pt[1], w: 14, d: 10 });
+          else if (tags.natural === 'tree') trees.push(pt);
+        } else if (el.type === 'way' && el.nodes) {
+          var pts = [];
+          for (var k = 0; k < el.nodes.length; k++) {
+            var nd = nodes[el.nodes[k]];
+            if (nd) pts.push(projectLatLon(nd[0], nd[1]));
+          }
+          if (pts.length < 2) continue;
+          if (tags.highway) {
+            roads.push({ pts: pts, w: tags.highway === 'primary' ? 14 : 9 });
+          } else if (tags.building && pts.length >= 3) {
+            var minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+            for (var p = 0; p < pts.length; p++) {
+              minX = Math.min(minX, pts[p][0]); maxX = Math.max(maxX, pts[p][0]);
+              minZ = Math.min(minZ, pts[p][1]); maxZ = Math.max(maxZ, pts[p][1]);
+            }
+            var h = Number(tags.height) || ((Number(tags['building:levels']) || 3) * 3.3);
+            buildings.push({
+              x: (minX + maxX) * 0.5, z: (minZ + maxZ) * 0.5,
+              w: Math.max(3.5, Math.min(90, maxX - minX)),
+              d: Math.max(3.5, Math.min(90, maxZ - minZ)),
+              h: Math.max(3.2, Math.min(120, h))
+            });
+          }
+        }
+      }
+      return {
+        attribution: '© OpenStreetMap contributors (ODbL 1.0)',
+        roads: roads.slice(0, 600),
+        buildings: buildings.slice(0, 1500),
+        busStops: busStops.slice(0, 120),
+        parkings: parkings.slice(0, 80),
+        trees: trees.slice(0, 400)
+      };
+    }
+
+    function importOsmJson(rawJson) {
+      var data = normalizeOsm(rawJson);
+      clearGroup(osmGroup);
+      var bItems = [];
+      (data.buildings || []).forEach(function(b) {
+        bItems.push({ w: b.w, h: b.h, d: b.d, x: b.x, y: GY + b.h * 0.5, z: b.z });
+      });
+      if (bItems.length) E.addBatched(osmGroup, bItems, E.M(0xd2cab8));
+
+      var rItems = [];
+      (data.roads || []).forEach(function(rd) {
+        var pts = rd.pts || [];
+        for (var i = 0; i < pts.length - 1; i++) {
+          var x1 = pts[i][0], z1 = pts[i][1], x2 = pts[i + 1][0], z2 = pts[i + 1][1];
+          var len = Math.hypot(x2 - x1, z2 - z1);
+          if (len < 0.5) continue;
+          rItems.push({ w: rd.w || 8, h: 0.1, d: len, x: (x1 + x2) * 0.5, y: GY + 0.05, z: (z1 + z2) * 0.5, ry: Math.atan2(x2 - x1, z2 - z1) });
+        }
+      });
+      if (rItems.length) E.addBatched(osmGroup, rItems, bayMat);
+
+      return {
+        attribution: data.attribution || '© OpenStreetMap contributors (ODbL 1.0)',
+        buildings: (data.buildings || []).length,
+        roads: (data.roads || []).length,
+        busStops: (data.busStops || []).length,
+        parkings: (data.parkings || []).length
+      };
+    }
+
+    return {
+      root: root,
+      osmGroup: osmGroup,
+      busStops: busStops,
+      parkings: parkings,
+      importOsmJson: importOsmJson,
+      sources: [
+        { name: 'OpenStreetMap', role: 'Roads, buildings, POIs, parking, bus stops (ODbL 1.0)', url: 'https://www.openstreetmap.org' },
+        { name: 'Overpass Turbo', role: 'Extract live Pune & PCMC geographic JSON', url: 'https://overpass-turbo.eu' },
+        { name: 'PMRDA', role: 'Metropolitan planning & Ring Rd / Line 3', url: 'https://www.pmrda.gov.in' },
+        { name: 'Pune Municipal Corp (PMC)', role: 'Civic wards, DP roads, heritage, parks', url: 'https://www.pmc.gov.in' },
+        { name: 'PCMC', role: 'Pimpri-Chinchwad civic GIS & BRT corridors', url: 'https://www.pcmcindia.gov.in' },
+        { name: 'Mapillary', role: 'Street-level visual references (CC BY-SA 4.0)', url: 'https://www.mapillary.com' }
+      ]
+    };
+  }
+
+  G.PM_OSM = { buildMobilityExtras: buildMobilityExtras };
+})(window);
