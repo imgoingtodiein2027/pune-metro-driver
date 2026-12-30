@@ -15,16 +15,19 @@
       bus:     './assets/blender/vehicles/pmpml_bus.glb'
     },
     buildings: {
-      apartment:  './assets/blender/buildings/pcmc_apartment.glb',
-      wada:       './assets/blender/buildings/puneri_wada.glb',
-      commercial: './assets/blender/buildings/pune_commercial_tower.glb'
+      apartment:        './assets/blender/buildings/pcmc_apartment.glb',
+      wada:             './assets/blender/buildings/puneri_wada.glb',
+      commercial:       './assets/blender/buildings/pune_commercial_tower.glb',
+      shaniwarWadaGate: './assets/blender/buildings/shaniwar_wada_gate.glb'
     },
     props: {
-      busShelter: './assets/blender/props/bus_shelter.glb',
-      streetLamp: './assets/blender/props/street_lamp.glb',
-      chaiStall:  './assets/blender/props/chai_stall.glb',
-      rainTree:   './assets/blender/props/rain_tree.glb',
-      metroBench: './assets/blender/props/metro_bench.glb'
+      busShelter:    './assets/blender/props/bus_shelter.glb',
+      streetLamp:    './assets/blender/props/street_lamp.glb',
+      chaiStall:     './assets/blender/props/chai_stall.glb',
+      rainTree:      './assets/blender/props/rain_tree.glb',
+      metroBench:    './assets/blender/props/metro_bench.glb',
+      afcKiosk:      './assets/blender/props/pcmc_afc_kiosk.glb',
+      trafficSignal: './assets/blender/props/pune_traffic_signal.glb'
     }
   };
 
@@ -149,6 +152,20 @@
       ].forEach(function(p, idx) {
         placeClone(proto, p[0], GY + 0.02, p[1], idx * 1.37, 0.92 + (idx % 3) * 0.1);
       });
+    });
+    loadOne('bld_shaniwarWadaGate', MANIFEST.buildings.shaniwarWadaGate, function(proto) {
+      // Real-world referenced Dilli Darwaza gate facing Old Pune approach at Shaniwar Wada!
+      placeClone(proto, -10.0, GY, 452.0, Math.PI, 1.0);
+    });
+    loadOne('prop_afcKiosk', MANIFEST.props.afcKiosk, function(proto) {
+      // Brushed stainless-steel TVM + AFC flap gates inside PCMC Concourse (y = -5.6)
+      placeClone(proto, 14.0, -5.6, 20.5, 0, 1.0);
+      placeClone(proto, 14.0, -5.6, 29.5, Math.PI, 1.0);
+    });
+    loadOne('prop_trafficSignal', MANIFEST.props.trafficSignal, function(proto) {
+      // Overhead cantilever traffic signal gantries at PCMC junction (z = 26)
+      placeClone(proto, -17.6, GY + 0.04, 26.0, 0, 1.0);
+      placeClone(proto, 13.4, GY + 0.04, 26.0, Math.PI, 1.0);
     });
     loadOne('prop_metroBench', MANIFEST.props.metroBench, function(proto) {
       // Positioned cleanly along the PCMC Metro platform (y = 0.915, clear of track & player spawn!)

@@ -5013,7 +5013,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
   function getMaxAnisotropy() {
     var renderer = G.PM_3D && G.PM_3D.R;
     if (renderer && renderer.capabilities && renderer.capabilities.getMaxAnisotropy) {
-      return Math.min(4, Math.max(1, renderer.capabilities.getMaxAnisotropy()));
+      return Math.min(16, Math.max(1, renderer.capabilities.getMaxAnisotropy()));
     }
     return 4;
   }
@@ -10870,6 +10870,10 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     E.box(conc, floorTileMat, 14.0, 0.36, 36.0, 0, -0.18, 0);
     E.box(conc, concMat, 14.0, 0.36, 36.0, 0, 4.4, 0);
     E.box(conc, concMat, 0.35, 4.4, 36.0, -6.9, 2.2, 0); // trackside wall
+    // Structural concourse support piers anchored to street ground (y=-14.0 -> -5.6)
+    [[1.2, -14], [6.5, -14], [1.2, 14], [6.5, 14]].forEach(function(cp) {
+      E.box(conc, concMat, 0.85, 8.4, 0.85, cp[0], -4.2, cp[1]);
+    });
     // Glass entrance facade facing street (+X)
     var concGlassF = new T.Mesh(new T.PlaneGeometry(34.0, 3.8), glassMat);
     concGlassF.rotation.y = Math.PI / 2;
@@ -17316,16 +17320,19 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       bus:     './assets/blender/vehicles/pmpml_bus.glb'
     },
     buildings: {
-      apartment:  './assets/blender/buildings/pcmc_apartment.glb',
-      wada:       './assets/blender/buildings/puneri_wada.glb',
-      commercial: './assets/blender/buildings/pune_commercial_tower.glb'
+      apartment:        './assets/blender/buildings/pcmc_apartment.glb',
+      wada:             './assets/blender/buildings/puneri_wada.glb',
+      commercial:       './assets/blender/buildings/pune_commercial_tower.glb',
+      shaniwarWadaGate: './assets/blender/buildings/shaniwar_wada_gate.glb'
     },
     props: {
-      busShelter: './assets/blender/props/bus_shelter.glb',
-      streetLamp: './assets/blender/props/street_lamp.glb',
-      chaiStall:  './assets/blender/props/chai_stall.glb',
-      rainTree:   './assets/blender/props/rain_tree.glb',
-      metroBench: './assets/blender/props/metro_bench.glb'
+      busShelter:    './assets/blender/props/bus_shelter.glb',
+      streetLamp:    './assets/blender/props/street_lamp.glb',
+      chaiStall:     './assets/blender/props/chai_stall.glb',
+      rainTree:      './assets/blender/props/rain_tree.glb',
+      metroBench:    './assets/blender/props/metro_bench.glb',
+      afcKiosk:      './assets/blender/props/pcmc_afc_kiosk.glb',
+      trafficSignal: './assets/blender/props/pune_traffic_signal.glb'
     }
   };
 
@@ -17450,6 +17457,20 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       ].forEach(function(p, idx) {
         placeClone(proto, p[0], GY + 0.02, p[1], idx * 1.37, 0.92 + (idx % 3) * 0.1);
       });
+    });
+    loadOne('bld_shaniwarWadaGate', MANIFEST.buildings.shaniwarWadaGate, function(proto) {
+      // Real-world referenced Dilli Darwaza gate facing Old Pune approach at Shaniwar Wada!
+      placeClone(proto, -10.0, GY, 452.0, Math.PI, 1.0);
+    });
+    loadOne('prop_afcKiosk', MANIFEST.props.afcKiosk, function(proto) {
+      // Brushed stainless-steel TVM + AFC flap gates inside PCMC Concourse (y = -5.6)
+      placeClone(proto, 14.0, -5.6, 20.5, 0, 1.0);
+      placeClone(proto, 14.0, -5.6, 29.5, Math.PI, 1.0);
+    });
+    loadOne('prop_trafficSignal', MANIFEST.props.trafficSignal, function(proto) {
+      // Overhead cantilever traffic signal gantries at PCMC junction (z = 26)
+      placeClone(proto, -17.6, GY + 0.04, 26.0, 0, 1.0);
+      placeClone(proto, 13.4, GY + 0.04, 26.0, Math.PI, 1.0);
     });
     loadOne('prop_metroBench', MANIFEST.props.metroBench, function(proto) {
       // Positioned cleanly along the PCMC Metro platform (y = 0.915, clear of track & player spawn!)
@@ -19020,13 +19041,22 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         dummy.updateMatrix();
         laneDashInst.setMatrixAt(di * 4 + li, dummy.matrix);
       });
-      // Median greenery between piers
-      [-0.2, -4.2].forEach(function(sx, si) {
-        dummy.position.set(sx, -13.35, dz - 2.0);
-        dummy.scale.set(1.0, 0.65, 2.2);
-        dummy.updateMatrix();
-        shrubInst.setMatrixAt(di * 2 + si, dummy.matrix);
-      });
+      // Median greenery between piers (leave pedestrian zebra crossing at z=26 clear!)
+      if (Math.abs((dz - 2.0) - 26.0) >= 5.0) {
+        [-0.2, -4.2].forEach(function(sx, si) {
+          dummy.position.set(sx, -13.35, dz - 2.0);
+          dummy.scale.set(1.0, 0.65, 2.2);
+          dummy.updateMatrix();
+          shrubInst.setMatrixAt(di * 2 + si, dummy.matrix);
+        });
+      } else {
+        [-0.2, -4.2].forEach(function(sx, si) {
+          dummy.position.set(sx, -20.0, dz - 2.0);
+          dummy.scale.set(0.01, 0.01, 0.01);
+          dummy.updateMatrix();
+          shrubInst.setMatrixAt(di * 2 + si, dummy.matrix);
+        });
+      }
     }
     [curbWhiteInst, curbBlackInst, laneDashInst, shrubInst].forEach(function(m) {
       m.frustumCulled = false;
@@ -24001,8 +24031,8 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
           el(c, 'div', '', j.co + ' · Pays ₹' + j.pay);
           el(c, 'button', 'pos-btn green', state.activeJob === j.r ? 'Complete & Collect ₹' + j.pay : 'Apply & Work', function() {
             if (state.activeJob === j.r) {
-              chargeWallet(j.co + ' Payout', j.pay, true);
               state.activeJob = null;
+              chargeWallet(j.co + ' Payout', j.pay, true);
               showToast('Earned ₹' + j.pay + '!');
             } else {
               state.activeJob = j.r;
@@ -24470,6 +24500,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         });
       } else if (state.activeApp) {
         var app = APPS.filter(function(x) { return x.id === state.activeApp; })[0];
+        if (!app) { state.activeApp = null; goHome(); return; }
         var aw = el(screen, 'div', 'pos-app');
         var ah = el(aw, 'div', 'pos-app-head');
         el(ah, 'span', '', app.icon + ' ' + app.name);
@@ -24490,7 +24521,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         });
         var dock = el(hw, 'div', 'pos-dock');
         ['phone','messages','camera','maps'].forEach(function(did) {
-          var a = APPS.filter(function(x) { return x.id === did; })[0];
+          var a = APPS.filter(function(x) { return x.id === did && state.installed.indexOf(did) >= 0; })[0];
           if (!a) return;
           var btn = el(dock, 'button', 'pos-icon', null, function() { launchApp(did); });
           var ic = el(btn, 'i', '', a.icon); ic.style.background = a.bg; ic.style.width = '36px'; ic.style.height = '36px';
@@ -24500,12 +24531,16 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       var nav = el(bezel, 'div', 'pos-navbar');
       el(nav, 'button', 'pos-nav-btn', '◀', goHome);
       el(nav, 'button', 'pos-nav-btn', '●', goHome);
-      el(nav, 'button', 'pos-nav-btn', '▢', function() { state.recents = !state.recents; state.activeApp = null; render(); });
+      el(nav, 'button', 'pos-nav-btn', '▢', function() { state.shade = false; state.recents = !state.recents; state.activeApp = null; render(); });
     }
 
     function setOpen(open) {
       state.open = !!open;
       root.hidden = !state.open;
+      if (!state.open && state.camFront) {
+        state.camFront = false;
+        if (game.S) game.S.faceZoom = false;
+      }
       if (state.open) {
         unread = 0;
         syncBadge();
@@ -24904,6 +24939,8 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       if (pressedOnce(3)) edge.phone = true;     // Y / Triangle
       if (pressedOnce(9)) edge.map = true;       // Start
       if (pressedOnce(4)) edge.cam = true;       // LB
+      if (pressedOnce(5)) edge.vehicle = true;   // RB
+      if (pressedOnce(11)) edge.horn = true;     // R3
       return {
         mx: mx,
         my: my,
@@ -25228,12 +25265,15 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       onWelcome: function(msg) {
         if (msg.weather) S.weather = msg.weather;
         if (msg.spawn) {
+          exitVehicleIfDriving();
+          S.sit = null; S.jumpY = 0; S.jumpVel = 0;
           S.px = msg.spawn.x;
           S.py = msg.spawn.y;
           S.pz = msg.spawn.z;
           S.yaw = msg.spawn.yaw || 0.42;
           _targetYaw = S.yaw;
           S.zone = msg.spawn.zone || 'platform';
+          _camInited = false;
         }
         setMsg('Connected to room ' + msg.room + ' (' + msg.color + ')', 3.0);
       },
@@ -25243,7 +25283,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
           S.px = p.x; S.py = p.y; S.pz = p.z;
           S.yaw = p.yaw || 0.42; _targetYaw = S.yaw;
           S.zone = p.zone || 'platform';
-          S.sit = null;
+          S.sit = null; S.jumpY = 0; S.jumpVel = 0;
           _camInited = false;
           setMsg('Respawned at PCMC Platform 1', 2.4);
           return;
@@ -25251,8 +25291,14 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         // Gentle anti-cheat drift reconciliation only if server diverges > 2.8m
         var drift = Math.hypot(p.x - S.px, p.z - S.pz);
         if (drift > 2.8 && p.zone === S.zone) {
-          S.px += (p.x - S.px) * 0.35;
-          S.pz += (p.z - S.pz) * 0.35;
+          var rx = S.px + (p.x - S.px) * 0.35;
+          var rz = S.pz + (p.z - S.pz) * 0.35;
+          if (S.zone === 'street' && phys) {
+            var cr = phys.resolveCollision(rx, rz, 0.45, true);
+            rx = cr.x; rz = cr.z;
+          }
+          S.px = rx;
+          S.pz = rz;
         }
       },
       onNpcs: function(arr) {
@@ -25804,6 +25850,8 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       } else if (m === 'walk') {
         if (!inTrain() && S.phase === 'running') {
           S.px = 0; S.py = 1.00; S.pz = 35.6; S.zone = 'train'; S.yaw = 0; _targetYaw = 0;
+        } else if (S.phase === 'wait' && S.zone === 'train') {
+          S.px = 4.0; S.py = 0.915; S.pz = 24.0; S.zone = 'platform'; S.yaw = 0.42; _targetYaw = 0.42;
         } else if (S.pz < 3.0 && S.zone === 'train') {
           S.pz = 5.5;
         }

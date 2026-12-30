@@ -375,6 +375,8 @@
       if (pressedOnce(3)) edge.phone = true;     // Y / Triangle
       if (pressedOnce(9)) edge.map = true;       // Start
       if (pressedOnce(4)) edge.cam = true;       // LB
+      if (pressedOnce(5)) edge.vehicle = true;   // RB
+      if (pressedOnce(11)) edge.horn = true;     // R3
       return {
         mx: mx,
         my: my,

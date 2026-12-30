@@ -100,6 +100,10 @@
     E.box(conc, floorTileMat, 14.0, 0.36, 36.0, 0, -0.18, 0);
     E.box(conc, concMat, 14.0, 0.36, 36.0, 0, 4.4, 0);
     E.box(conc, concMat, 0.35, 4.4, 36.0, -6.9, 2.2, 0); // trackside wall
+    // Structural concourse support piers anchored to street ground (y=-14.0 -> -5.6)
+    [[1.2, -14], [6.5, -14], [1.2, 14], [6.5, 14]].forEach(function(cp) {
+      E.box(conc, concMat, 0.85, 8.4, 0.85, cp[0], -4.2, cp[1]);
+    });
     // Glass entrance facade facing street (+X)
     var concGlassF = new T.Mesh(new T.PlaneGeometry(34.0, 3.8), glassMat);
     concGlassF.rotation.y = Math.PI / 2;

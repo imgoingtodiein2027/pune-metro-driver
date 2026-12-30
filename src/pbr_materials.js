@@ -248,7 +248,7 @@
   function getMaxAnisotropy() {
     var renderer = G.PM_3D && G.PM_3D.R;
     if (renderer && renderer.capabilities && renderer.capabilities.getMaxAnisotropy) {
-      return Math.min(4, Math.max(1, renderer.capabilities.getMaxAnisotropy()));
+      return Math.min(16, Math.max(1, renderer.capabilities.getMaxAnisotropy()));
     }
     return 4;
   }

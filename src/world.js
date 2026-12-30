@@ -162,13 +162,22 @@
         dummy.updateMatrix();
         laneDashInst.setMatrixAt(di * 4 + li, dummy.matrix);
       });
-      // Median greenery between piers
-      [-0.2, -4.2].forEach(function(sx, si) {
-        dummy.position.set(sx, -13.35, dz - 2.0);
-        dummy.scale.set(1.0, 0.65, 2.2);
-        dummy.updateMatrix();
-        shrubInst.setMatrixAt(di * 2 + si, dummy.matrix);
-      });
+      // Median greenery between piers (leave pedestrian zebra crossing at z=26 clear!)
+      if (Math.abs((dz - 2.0) - 26.0) >= 5.0) {
+        [-0.2, -4.2].forEach(function(sx, si) {
+          dummy.position.set(sx, -13.35, dz - 2.0);
+          dummy.scale.set(1.0, 0.65, 2.2);
+          dummy.updateMatrix();
+          shrubInst.setMatrixAt(di * 2 + si, dummy.matrix);
+        });
+      } else {
+        [-0.2, -4.2].forEach(function(sx, si) {
+          dummy.position.set(sx, -20.0, dz - 2.0);
+          dummy.scale.set(0.01, 0.01, 0.01);
+          dummy.updateMatrix();
+          shrubInst.setMatrixAt(di * 2 + si, dummy.matrix);
+        });
+      }
     }
     [curbWhiteInst, curbBlackInst, laneDashInst, shrubInst].forEach(function(m) {
       m.frustumCulled = false;

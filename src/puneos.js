@@ -442,8 +442,8 @@
           el(c, 'div', '', j.co + ' · Pays ₹' + j.pay);
           el(c, 'button', 'pos-btn green', state.activeJob === j.r ? 'Complete & Collect ₹' + j.pay : 'Apply & Work', function() {
             if (state.activeJob === j.r) {
-              chargeWallet(j.co + ' Payout', j.pay, true);
               state.activeJob = null;
+              chargeWallet(j.co + ' Payout', j.pay, true);
               showToast('Earned ₹' + j.pay + '!');
             } else {
               state.activeJob = j.r;
@@ -911,6 +911,7 @@
         });
       } else if (state.activeApp) {
         var app = APPS.filter(function(x) { return x.id === state.activeApp; })[0];
+        if (!app) { state.activeApp = null; goHome(); return; }
         var aw = el(screen, 'div', 'pos-app');
         var ah = el(aw, 'div', 'pos-app-head');
         el(ah, 'span', '', app.icon + ' ' + app.name);
@@ -931,7 +932,7 @@
         });
         var dock = el(hw, 'div', 'pos-dock');
         ['phone','messages','camera','maps'].forEach(function(did) {
-          var a = APPS.filter(function(x) { return x.id === did; })[0];
+          var a = APPS.filter(function(x) { return x.id === did && state.installed.indexOf(did) >= 0; })[0];
           if (!a) return;
           var btn = el(dock, 'button', 'pos-icon', null, function() { launchApp(did); });
           var ic = el(btn, 'i', '', a.icon); ic.style.background = a.bg; ic.style.width = '36px'; ic.style.height = '36px';
@@ -941,12 +942,16 @@
       var nav = el(bezel, 'div', 'pos-navbar');
       el(nav, 'button', 'pos-nav-btn', '◀', goHome);
       el(nav, 'button', 'pos-nav-btn', '●', goHome);
-      el(nav, 'button', 'pos-nav-btn', '▢', function() { state.recents = !state.recents; state.activeApp = null; render(); });
+      el(nav, 'button', 'pos-nav-btn', '▢', function() { state.shade = false; state.recents = !state.recents; state.activeApp = null; render(); });
     }
 
     function setOpen(open) {
       state.open = !!open;
       root.hidden = !state.open;
+      if (!state.open && state.camFront) {
+        state.camFront = false;
+        if (game.S) game.S.faceZoom = false;
+      }
       if (state.open) {
         unread = 0;
         syncBadge();

@@ -225,12 +225,15 @@
       onWelcome: function(msg) {
         if (msg.weather) S.weather = msg.weather;
         if (msg.spawn) {
+          exitVehicleIfDriving();
+          S.sit = null; S.jumpY = 0; S.jumpVel = 0;
           S.px = msg.spawn.x;
           S.py = msg.spawn.y;
           S.pz = msg.spawn.z;
           S.yaw = msg.spawn.yaw || 0.42;
           _targetYaw = S.yaw;
           S.zone = msg.spawn.zone || 'platform';
+          _camInited = false;
         }
         setMsg('Connected to room ' + msg.room + ' (' + msg.color + ')', 3.0);
       },
@@ -240,7 +243,7 @@
           S.px = p.x; S.py = p.y; S.pz = p.z;
           S.yaw = p.yaw || 0.42; _targetYaw = S.yaw;
           S.zone = p.zone || 'platform';
-          S.sit = null;
+          S.sit = null; S.jumpY = 0; S.jumpVel = 0;
           _camInited = false;
           setMsg('Respawned at PCMC Platform 1', 2.4);
           return;
@@ -248,8 +251,14 @@
         // Gentle anti-cheat drift reconciliation only if server diverges > 2.8m
         var drift = Math.hypot(p.x - S.px, p.z - S.pz);
         if (drift > 2.8 && p.zone === S.zone) {
-          S.px += (p.x - S.px) * 0.35;
-          S.pz += (p.z - S.pz) * 0.35;
+          var rx = S.px + (p.x - S.px) * 0.35;
+          var rz = S.pz + (p.z - S.pz) * 0.35;
+          if (S.zone === 'street' && phys) {
+            var cr = phys.resolveCollision(rx, rz, 0.45, true);
+            rx = cr.x; rz = cr.z;
+          }
+          S.px = rx;
+          S.pz = rz;
         }
       },
       onNpcs: function(arr) {
@@ -801,6 +810,8 @@
       } else if (m === 'walk') {
         if (!inTrain() && S.phase === 'running') {
           S.px = 0; S.py = 1.00; S.pz = 35.6; S.zone = 'train'; S.yaw = 0; _targetYaw = 0;
+        } else if (S.phase === 'wait' && S.zone === 'train') {
+          S.px = 4.0; S.py = 0.915; S.pz = 24.0; S.zone = 'platform'; S.yaw = 0.42; _targetYaw = 0.42;
         } else if (S.pz < 3.0 && S.zone === 'train') {
           S.pz = 5.5;
         }
