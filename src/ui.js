@@ -23,6 +23,9 @@
     var lineDot = document.getElementById('lineDot');
     var lineLabelEl = document.getElementById('lineLabel');
     var nextStopEl = document.getElementById('nextStop');
+    var nextStopLabelEl = nextStopEl && nextStopEl.previousElementSibling && nextStopEl.previousElementSibling.classList.contains('stat-label')
+      ? nextStopEl.previousElementSibling
+      : null;
     var clockValEl = document.getElementById('clockVal');
     var sigLampEl = document.getElementById('sigLamp');
     var sigTextEl = document.getElementById('sigText');
@@ -103,9 +106,12 @@
     }
     syncAvatarButtons();
 
-    // Context-Sensitive Bottom Control Dock
+    // Context-Sensitive Bottom Control Dock + Dirty-Check Cache
+    var cache = {};
     var dockMode = '';
     var pwrBtnEl = null, brkBtnEl = null, atoBtnEl = null, skipWaitBtn = null, boardBtn = null, depBtn = null;
+    var driveBtnEl = null;
+    var vehBtnEls = {};
 
     function bindHold(elBtn, onDown, onUp) {
       var active = false;
@@ -121,7 +127,16 @@
       if (dockMode === mode) return;
       dockMode = mode;
       ctrlDock.innerHTML = '';
-      pwrBtnEl = brkBtnEl = atoBtnEl = skipWaitBtn = boardBtn = depBtn = null;
+      pwrBtnEl = brkBtnEl = atoBtnEl = skipWaitBtn = boardBtn = depBtn = driveBtnEl = null;
+      vehBtnEls = {};
+      // Invalidate dock button dirty-check keys so freshly created nodes sync cleanly
+      cache.auto = null;
+      cache.bTxt = null;
+      cache.driving = null;
+      cache.vehActive = null;
+      cache.skipHidden = null;
+      cache.boardHidden = null;
+      cache.depHidden = null;
 
       if (mode === 'walk') {
         function holdKey(lbl, keyName) {
@@ -140,6 +155,11 @@
         el(ctrlDock, 'button', 'dock-btn', 'Greet [G]', function() { if (game.greetNPC) game.greetNPC(); });
         el(ctrlDock, 'button', 'dock-btn', '1st / 3rd', function() { S.faceZoom = false; S.fp = !S.fp; });
         el(ctrlDock, 'button', 'dock-btn', 'Atlas', openAtlasModal);
+        driveBtnEl = el(ctrlDock, 'button', 'dock-btn highlight', 'Drive [F]', function() { if (game.toggleVehicle) game.toggleVehicle(); });
+        driveBtnEl.title = 'Enter or exit street vehicle [F]';
+        vehBtnEls.car = el(ctrlDock, 'button', 'dock-btn', 'Car', function() { if (game.switchVehicle) game.switchVehicle('car'); });
+        vehBtnEls.auto = el(ctrlDock, 'button', 'dock-btn', 'Auto', function() { if (game.switchVehicle) game.switchVehicle('auto'); });
+        vehBtnEls.scooter = el(ctrlDock, 'button', 'dock-btn', 'Scooter', function() { if (game.switchVehicle) game.switchVehicle('scooter'); });
         skipWaitBtn = el(ctrlDock, 'button', 'dock-btn highlight', 'Board Next Train', game.skipPlatformWait);
         boardBtn = el(ctrlDock, 'button', 'dock-btn primary', 'Step On Board', function() {
           if (game.inTrain()) game.stepOffTrain(); else game.boardStepIn();
@@ -192,11 +212,29 @@
     btnSettings.onclick = openSettingsModal;
     btnMenu.onclick = function() { openMetroModal(S.lineKey, S.dir); };
 
-    // Close modal buttons
+    // Close modal buttons + backdrop click & Escape dismissal for closeable modals
+    var closeableOverlays = [];
     document.querySelectorAll('[data-close]').forEach(function(btn) {
+      var ov = btn.closest('.overlay');
+      if (!ov) return;
+      if (closeableOverlays.indexOf(ov) < 0) {
+        closeableOverlays.push(ov);
+        ov.addEventListener('click', function(ev) {
+          if (ev.target === ov) ov.hidden = true;
+        });
+      }
       btn.onclick = function() {
-        btn.closest('.overlay').hidden = true;
+        ov.hidden = true;
       };
+    });
+    document.addEventListener('keydown', function(ev) {
+      if (ev.key !== 'Escape') return;
+      for (var i = closeableOverlays.length - 1; i >= 0; i--) {
+        if (!closeableOverlays[i].hidden) {
+          closeableOverlays[i].hidden = true;
+          break;
+        }
+      }
     });
 
     // Metro Line & Station Selector Modal
@@ -693,10 +731,11 @@
         railDots.push(d);
       });
       railEl.appendChild(railFill);
+      cache.railPct = null;
+      cache.railState = null;
     }
 
     // Dirty-Checked HUD Sync (Zero DOM Thrashing!)
-    var cache = {};
     var lastHeavyHud = 0;
 
     function syncHUD(st) {
@@ -705,31 +744,46 @@
       var line = D.LINES[S.lineKey];
       var target = S.stations[idx];
       var distM = Math.round(target.worldX - S.x);
-      var spdKmh = S.phase === 'wait' ? 0 : Math.round(Math.abs(S.v) * 3.6);
+      var veh = (game.phys && game.phys.veh) ? game.phys.veh : null;
+      var driving = !!(veh && veh.driving);
+      var vSpd = driving ? (veh.speed || 0) : 0;
+      var vKindRaw = veh && veh.kind ? String(veh.kind) : '';
+      var spdKmh = driving
+        ? Math.round(Math.abs(vSpd) * 3.6)
+        : (S.phase === 'wait' ? 0 : Math.round(Math.abs(S.v) * 3.6));
 
       // Line badge
-      if (cache.line !== S.lineKey + '|' + S.dir) {
-        cache.line = S.lineKey + '|' + S.dir;
+      var lineKeyDir = S.lineKey + '|' + S.dir;
+      if (cache.line !== lineKeyDir) {
+        cache.line = lineKeyDir;
         lineDot.style.color = line.edge;
         lineDot.style.background = line.edge;
         lineLabelEl.textContent = line.label;
         rebuildRailDots();
       }
 
-      // Next stop + distance
-      var nextTxt = S.phase === 'finished'
-        ? 'Terminated'
-        : S.phase === 'wait'
-          ? ('Wait at ' + target.name)
-          : S.phase === 'dwell'
-            ? ('At ' + target.name + ' · ' + Math.ceil(S.dwellLeft) + 's')
-            : (target.name + ' · ' + distM + ' m');
+      // Next stop / active street vehicle status
+      var nextLbl = driving ? 'Vehicle' : 'Next Stop';
+      if (nextStopLabelEl && cache.nextLbl !== nextLbl) {
+        cache.nextLbl = nextLbl;
+        nextStopLabelEl.textContent = nextLbl;
+      }
+
+      var nextTxt = driving
+        ? ('DRIVING ' + (vKindRaw || 'car').toUpperCase() + ' · ' + (S.curZoneName || 'PCMC'))
+        : S.phase === 'finished'
+          ? 'Terminated'
+          : S.phase === 'wait'
+            ? ('Wait at ' + target.name)
+            : S.phase === 'dwell'
+              ? ('At ' + target.name + ' · ' + Math.ceil(S.dwellLeft) + 's')
+              : (target.name + ' · ' + distM + ' m');
       if (cache.nextTxt !== nextTxt) {
         cache.nextTxt = nextTxt;
         nextStopEl.textContent = nextTxt;
       }
 
-      // Clock & Speed & Notch
+      // Clock & Speed & Notch / Vehicle mode badge
       var clkTxt = D.hms(S.t).slice(0, 5) + (S.warp > 1 ? ' (' + S.warp + '×)' : '');
       if (cache.clkTxt !== clkTxt) {
         cache.clkTxt = clkTxt;
@@ -741,22 +795,58 @@
         speedValEl.textContent = spdKmh;
       }
 
-      if (cache.notch !== st.notchLabel) {
-        cache.notch = st.notchLabel;
-        notchValEl.textContent = st.notchLabel;
-        notchValEl.className = 'notch-pill num' + (st.activeNotch > 0 ? ' pwr' : st.activeNotch < 0 ? ' brk' : '');
+      var notchTxt, notchCls;
+      if (driving) {
+        var vBadge = vKindRaw === 'scooter' ? 'SCOOT' : vKindRaw === 'auto' ? 'AUTO' : 'CAR';
+        var vBrk = !!(game.keys && (game.keys.brkKey || (game.keys.down && !game.keys.up)));
+        var vMode, vState = '';
+        if (vSpd < -0.14) {
+          vMode = 'REV';
+          vState = ' brk';
+        } else if (vBrk && vSpd > 0.14) {
+          vMode = 'BRK';
+          vState = ' brk';
+        } else if (vSpd > 0.14) {
+          vMode = 'FWD';
+          vState = ' pwr';
+        } else {
+          vMode = 'PARK';
+        }
+        notchTxt = vBadge + ' ' + vMode;
+        notchCls = 'notch-pill num' + vState;
+      } else {
+        notchTxt = st.notchLabel;
+        notchCls = 'notch-pill num' + (st.activeNotch > 0 ? ' pwr' : st.activeNotch < 0 ? ' brk' : '');
+      }
+      if (cache.notch !== notchTxt) {
+        cache.notch = notchTxt;
+        notchValEl.textContent = notchTxt;
+      }
+      if (cache.notchCls !== notchCls) {
+        cache.notchCls = notchCls;
+        notchValEl.className = notchCls;
       }
 
-      // Signal & ATC Limit
-      var sigStr = st.sig + ' · ' + st.limit;
-      if (cache.sig !== sigStr) {
-        cache.sig = sigStr;
-        sigLampEl.className = 'sig-lamp' + (st.sig === 'RED' ? ' red' : st.sig === 'YELLOW' ? ' yellow' : '');
-        sigTextEl.textContent = S.phase === 'dwell' ? 'HOLD' : ('LIM ' + st.limit);
+      // Signal & ATC Limit (or vehicle top speed while driving)
+      var sigLampCls = driving
+        ? 'sig-lamp'
+        : ('sig-lamp' + (st.sig === 'RED' ? ' red' : st.sig === 'YELLOW' ? ' yellow' : ''));
+      var sigTxt = driving
+        ? ('MAX ' + (vKindRaw === 'car' ? 86 : vKindRaw === 'scooter' ? 65 : 47))
+        : (S.phase === 'dwell' ? 'HOLD' : ('LIM ' + st.limit));
+      if (cache.sigLampCls !== sigLampCls) {
+        cache.sigLampCls = sigLampCls;
+        sigLampEl.className = sigLampCls;
+      }
+      if (cache.sigTxt !== sigTxt) {
+        cache.sigTxt = sigTxt;
+        sigTextEl.textContent = sigTxt;
       }
 
       // Camera label
-      var camTxt = S.camMode === 'cab' ? 'CAM: CAB' : S.camMode === 'outside' ? 'CAM: OUTSIDE' : 'CAM: WALK';
+      var camTxt = driving
+        ? 'CAM: CHASE'
+        : (S.camMode === 'cab' ? 'CAM: CAB' : S.camMode === 'outside' ? 'CAM: OUTSIDE' : 'CAM: WALK');
       if (cache.camTxt !== camTxt) {
         cache.camTxt = camTxt;
         btnCam.textContent = camTxt;
@@ -783,14 +873,18 @@
       }
 
       // Stopping Precision Guide (Driver mode approaching station within 240m!)
-      var showGuide = S.phase === 'running' && !S.auto && distM <= 240 && distM >= -24;
+      var showGuide = !driving && S.phase === 'running' && !S.auto && distM <= 240 && distM >= -24;
       if (cache.showGuide !== showGuide) {
         cache.showGuide = showGuide;
         stopGuideEl.hidden = !showGuide;
       }
       if (showGuide) {
         var norm = Math.max(0, Math.min(100, 50 - (distM / 36) * 50));
-        stopNeedleEl.style.left = norm + '%';
+        var normStr = (Math.round(norm * 10) / 10) + '%';
+        if (cache.stopNorm !== normStr) {
+          cache.stopNorm = normStr;
+          stopNeedleEl.style.left = normStr;
+        }
         var distStr = (distM >= 0 ? distM + ' m to STOP' : 'OVERSHOT ' + (-distM) + ' m');
         if (cache.stopDist !== distStr) {
           cache.stopDist = distStr;
@@ -799,20 +893,55 @@
         }
       }
 
-      // Context Dock Mode + Dynamic Button States
-      buildDock(S.camMode === 'walk' ? 'walk' : 'driver');
+      // Context Dock Mode + Dynamic Button States (keep walk dock active while driving so Exit [F] stays accessible)
+      buildDock((S.camMode === 'walk' || driving) ? 'walk' : 'driver');
       if (atoBtnEl && cache.auto !== S.auto) {
         cache.auto = S.auto;
         atoBtnEl.textContent = S.auto ? 'ATO: ON' : 'MANUAL';
         atoBtnEl.classList.toggle('active', S.auto);
       }
-      if (skipWaitBtn) skipWaitBtn.hidden = S.phase !== 'wait';
+      if (driveBtnEl && cache.driving !== driving) {
+        cache.driving = driving;
+        driveBtnEl.textContent = driving ? 'Exit [F]' : 'Drive [F]';
+        driveBtnEl.classList.toggle('active', driving);
+        driveBtnEl.classList.toggle('brk', driving);
+        driveBtnEl.classList.toggle('highlight', !driving);
+        driveBtnEl.setAttribute('aria-pressed', driving ? 'true' : 'false');
+      }
+      if (dockMode === 'walk' && cache.vehActive !== vKindRaw) {
+        cache.vehActive = vKindRaw;
+        ['car', 'auto', 'scooter'].forEach(function(k) {
+          var vb = vehBtnEls[k];
+          if (!vb) return;
+          var sel = k === vKindRaw;
+          vb.classList.toggle('active', sel);
+          vb.classList.toggle('pwr', sel);
+          vb.setAttribute('aria-pressed', sel ? 'true' : 'false');
+        });
+      }
+      if (skipWaitBtn) {
+        var skipHidden = driving || S.phase !== 'wait';
+        if (cache.skipHidden !== skipHidden) {
+          cache.skipHidden = skipHidden;
+          skipWaitBtn.hidden = skipHidden;
+        }
+      }
       if (boardBtn) {
-        boardBtn.hidden = !st.doorsOpen;
+        var boardHidden = driving || !st.doorsOpen;
+        if (cache.boardHidden !== boardHidden) {
+          cache.boardHidden = boardHidden;
+          boardBtn.hidden = boardHidden;
+        }
         var bTxt = st.inTrain ? 'Step Off Train' : 'Step On Board';
         if (cache.bTxt !== bTxt) { cache.bTxt = bTxt; boardBtn.textContent = bTxt; }
       }
-      if (depBtn) depBtn.hidden = !(S.phase === 'dwell' && S.dwellLeft > 2);
+      if (depBtn) {
+        var depHidden = !(S.phase === 'dwell' && S.dwellLeft > 2);
+        if (cache.depHidden !== depHidden) {
+          cache.depHidden = depHidden;
+          depBtn.hidden = depHidden;
+        }
+      }
 
       // Throttled 4Hz UI updates (Load, Rail Progress, FPS, Phone App)
       if (now - lastHeavyHud >= 250) {
@@ -844,14 +973,24 @@
         var rMeta = S.stations[0].name + ' → ' + S.stations[S.stations.length - 1].name;
         if (cache.rMeta !== rMeta) { cache.rMeta = rMeta; railMetaEl.textContent = rMeta; }
 
-        var pct = (idx / Math.max(1, S.stations.length - 1)) * 100;
-        railFill.style.width = pct + '%';
-        for (var d = 0; d < railDots.length; d++) {
-          railDots[d].classList.toggle('done', d < idx);
-          railDots[d].classList.toggle('cur', d === idx && S.phase !== 'finished');
+        var pctStr = ((idx / Math.max(1, S.stations.length - 1)) * 100) + '%';
+        if (cache.railPct !== pctStr) {
+          cache.railPct = pctStr;
+          railFill.style.width = pctStr;
+        }
+        var railState = idx + '|' + (S.phase === 'finished' ? 1 : 0) + '|' + railDots.length;
+        if (cache.railState !== railState) {
+          cache.railState = railState;
+          for (var d = 0; d < railDots.length; d++) {
+            railDots[d].classList.toggle('done', d < idx);
+            railDots[d].classList.toggle('cur', d === idx && S.phase !== 'finished');
+          }
         }
 
-        if (phoneCard) phoneCard.hidden = true;
+        if (phoneCard && cache.phoneHidden !== true) {
+          cache.phoneHidden = true;
+          phoneCard.hidden = true;
+        }
       }
     }
 
@@ -978,6 +1117,30 @@
           if (net.connected || net.reconnecting) net.disconnect();
           else doConnect();
           renderMultiState();
+        };
+        var colBtn = document.getElementById('mpColyseusBtn');
+        if (colBtn) colBtn.onclick = function() {
+          var bridge = game.colyseusBridge;
+          var stEl = document.getElementById('mpStatus');
+          if (!bridge) return;
+          var nm = (document.getElementById('mpName').value || 'Rider').trim();
+          var base = ((urlInp && urlInp.value) || '').trim().replace(/^ws/, 'http') || 'http://localhost:2567';
+          var worldUrl = base.replace(/:\d+$/, ':2570');
+          if (stEl) stEl.textContent = 'Connecting Colyseus 0.18 (' + base + ')…';
+          bridge.authLogin(base, nm, S.avatar)
+            .then(function() { return bridge.reserveColyseusSeat({ zoneId: S.zone || 'pcmc' }); })
+            .then(function(seat) {
+              var rid = seat.roomId || (seat.room && seat.room.roomId) || 'metro_city';
+              if (roomInp) roomInp.value = rid;
+              if (stEl) stEl.textContent = 'Colyseus seat reserved · Room ' + rid + ' · max 5 players';
+              return bridge.fetchCityWorld(worldUrl).catch(function() { return null; });
+            })
+            .then(function(wd) {
+              if (wd && stEl) stEl.textContent += ' · World synced (' + (wd.events ? wd.events.length : 0) + ' events)';
+            })
+            .catch(function(err) {
+              if (stEl) stEl.textContent = 'Colyseus offline (' + err.message + ') — start metro-multiplayer on :2567.';
+            });
         };
         if (newRoomBtn) newRoomBtn.onclick = function() {
           var code = genRoomCode();

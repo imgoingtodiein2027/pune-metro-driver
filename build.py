@@ -9,8 +9,10 @@ SRC = os.path.join(ROOT, "src")
 
 JS_FILES = [
     os.path.join(SRC, "data.js"),
+    os.path.join(SRC, "spatial_math.js"),
     os.path.join(ROOT, "paf_data.js"),
     os.path.join(SRC, "audio.js"),
+    os.path.join(SRC, "pbr_materials.js"),
     os.path.join(SRC, "engine3d.js"),
     os.path.join(SRC, "npc.js"),
     os.path.join(SRC, "npc_ai.js"),
@@ -18,8 +20,16 @@ JS_FILES = [
     os.path.join(SRC, "pcmc_city.js"),
     os.path.join(SRC, "pune_openworld.js"),
     os.path.join(SRC, "pune_osm_loader.js"),
+    os.path.join(ROOT, "vendor", "GLTFLoader.js"),
+    os.path.join(SRC, "physics_vehicles.js"),
+    os.path.join(SRC, "blender_assets.js"),
+    os.path.join(SRC, "world_anim.js"),
     os.path.join(SRC, "world.js"),
+    os.path.join(SRC, "pune_map_data.js"),
+    os.path.join(SRC, "minimap_radar.js"),
     os.path.join(SRC, "net.js"),
+    os.path.join(SRC, "net_colyseus.js"),
+    os.path.join(SRC, "webrtc_calls.js"),
     os.path.join(SRC, "puneos.js"),
     os.path.join(SRC, "platform_input.js"),
     os.path.join(SRC, "game.js"),
@@ -368,14 +378,15 @@ HTML_TEMPLATE = f"""<!doctype html>
             <input id="mpRoom" class="pos-input" type="text" placeholder="Room code" value="PCMC-1" maxlength="16" style="padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16)">
           </div>
           <input id="mpUrl" type="text" placeholder="WS URL (blank = auto ws://localhost:8080)" style="width:100%;margin-bottom:8px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16)">
-          <div class="btn-row" style="margin-bottom:10px;flex-wrap:wrap;gap:6px">
+          <div class="btn-row" style="margin-bottom:8px;flex-wrap:wrap;gap:6px">
             <button class="btn-pill teal" id="mpConnectBtn" type="button">Connect Server</button>
+            <button class="btn-pill" id="mpColyseusBtn" type="button" style="background:rgba(138,63,174,.35);border-color:#a855f7">Colyseus 0.18</button>
             <button class="btn-pill" id="mpNewRoomBtn" type="button">New Room</button>
             <button class="btn-pill" id="mpCopyLinkBtn" type="button">Copy Invite Link</button>
             <button class="btn-pill" id="mpRespawnBtn" type="button">Respawn</button>
             <button class="btn-pill" id="mpWeatherBtn" type="button">Weather: Clear</button>
           </div>
-          <div id="mpStatus" class="muted-text" style="font-size:12px;margin-bottom:8px">Offline single-player mode · Run <code>node server/server.js</code> on your laptop for 30 Hz multiplayer.</div>
+          <div id="mpStatus" class="muted-text" style="font-size:12px;margin-bottom:8px">Offline single-player mode · Run <code>node server/server.js</code> or Colyseus 0.18 (<code>:2567</code>) + City World (<code>:2570</code>) on your laptop.</div>
           <div style="font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:4px">Connected Players (up to 5 colors)</div>
           <div id="mpPlayers" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;font-size:12px"></div>
           <div style="font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:4px">Explore PCMC Neighbourhood &amp; Interiors</div>

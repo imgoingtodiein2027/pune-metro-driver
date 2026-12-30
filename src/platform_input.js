@@ -16,7 +16,8 @@
     phone:    'p',
     map:      'm',
     horn:     'h',
-    wipers:   'v'
+    wipers:   'v',
+    vehicle:  'f'
   };
 
   function loadCfg() {
@@ -100,8 +101,8 @@
     var crouched = false;
     var joyVec = { x: 0, y: 0 };
     var lookAcc = { x: 0, y: 0 };
-    var edge = { jump: false, interact: false, phone: false, map: false, cam: false, horn: false };
-    var touchPower = false, touchBrake = false;
+    var edge = { jump: false, interact: false, phone: false, map: false, cam: false, horn: false, vehicle: false };
+    var touchPower = false, touchBrake = false, touchSteerL = false, touchSteerR = false;
     var rebindTarget = null;
     var onRebindDone = null;
     var lastPadBtns = {};
@@ -185,6 +186,7 @@
         if (k === normKey(cfg.keys.phone)) edge.phone = true;
         if (k === normKey(cfg.keys.map)) edge.map = true;
         if (k === normKey(cfg.keys.horn)) edge.horn = true;
+        if (k === normKey(cfg.keys.vehicle)) edge.vehicle = true;
       }
       downKeys[k] = 1;
     });
@@ -257,9 +259,19 @@
       makeTouchBtn(actGrid, 'RUN', '', function() { sprintToggled = !sprintToggled; }),
       makeTouchBtn(actGrid, 'DUCK', '', function() { crouched = !crouched; }),
       makeTouchBtn(actGrid, 'PHONE', 'pill', function() { edge.phone = true; }),
-      makeTouchBtn(actGrid, 'MAP', 'pill', function() { edge.map = true; })
+      makeTouchBtn(actGrid, 'MAP', 'pill', function() { edge.map = true; }),
+      makeTouchBtn(actGrid, 'DRIVE', 'go pill', function() { edge.vehicle = true; })
     ];
-    // Driving Mobile Controls (shown when in cab/outside mode)
+    // Vehicle Driving Controls (shown when driving Car / Auto / Scooter)
+    var vehRow = document.createElement('div');
+    vehRow.className = 'mob-top-utils';
+    padRight.appendChild(vehRow);
+    makeTouchBtn(vehRow, '◄', 'pill', null, function(on) { touchSteerL = on; });
+    makeTouchBtn(vehRow, '►', 'pill', null, function(on) { touchSteerR = on; });
+    makeTouchBtn(vehRow, 'BRK', 'warn pill', null, function(on) { touchBrake = on; });
+    makeTouchBtn(vehRow, 'GAS', 'go pill', null, function(on) { touchPower = on; });
+    makeTouchBtn(vehRow, 'EXIT', 'primary pill', function() { edge.vehicle = true; });
+    // Train Driving Mobile Controls (shown when in cab/outside mode)
     var bBrk = makeTouchBtn(drvRow, 'BRAKE', 'warn pill', null, function(on) { touchBrake = on; });
     var bPwr = makeTouchBtn(drvRow, 'POWER', 'go pill', null, function(on) { touchPower = on; });
     var bHorn = makeTouchBtn(drvRow, 'HORN', 'pill', function() { edge.horn = true; });
@@ -360,23 +372,25 @@
       };
     }
 
-    function sample(isWalkMode) {
+    function sample(isWalkMode, inVehicle) {
       var gp = pollGamepad();
-      // Show/hide mobile walk vs drive clusters cleanly
+      // Show/hide mobile walk vs vehicle vs train clusters cleanly
       if (activeMode === 'mobile') {
-        actGrid.style.display = isWalkMode ? 'grid' : 'none';
-        joy.style.display = isWalkMode ? 'block' : 'none';
-        lookZone.style.display = isWalkMode ? 'block' : 'none';
-        drvRow.style.display = isWalkMode ? 'none' : 'flex';
+        actGrid.style.display = (isWalkMode && !inVehicle) ? 'grid' : 'none';
+        joy.style.display = (isWalkMode && !inVehicle) ? 'block' : 'none';
+        lookZone.style.display = (isWalkMode && !inVehicle) ? 'block' : 'none';
+        vehRow.style.display = inVehicle ? 'flex' : 'none';
+        drvRow.style.display = (!isWalkMode && !inVehicle) ? 'flex' : 'none';
       }
       var kFwd = (downKeys[normKey(cfg.keys.forward)] || downKeys['ArrowUp'] ? 1 : 0) -
                  (downKeys[normKey(cfg.keys.back)] || downKeys['ArrowDown'] ? 1 : 0);
       var kStr = (downKeys[normKey(cfg.keys.right)] || downKeys['ArrowRight'] ? 1 : 0) -
                  (downKeys[normKey(cfg.keys.left)] || downKeys['ArrowLeft'] ? 1 : 0);
 
-      var mx = kStr + joyVec.x + gp.mx;
+      var steerTouch = (touchSteerR ? 1 : 0) - (touchSteerL ? 1 : 0);
+      var mx = kStr + joyVec.x + gp.mx + steerTouch;
       var my = kFwd + joyVec.y + gp.my;
-      if (cfg.autoRun && isWalkMode && Math.abs(my) < 0.05) my = 1;
+      if (cfg.autoRun && isWalkMode && !inVehicle && Math.abs(my) < 0.05) my = 1;
 
       var sprint = cfg.toggleSprint ? sprintToggled : !!(downKeys[normKey(cfg.keys.sprint)] || sprintToggled || gp.sprint);
       var out = {
@@ -393,11 +407,12 @@
         map: edge.map,
         cam: edge.cam,
         horn: edge.horn,
+        vehicle: edge.vehicle,
         touchPower: touchPower || gp.pwr,
         touchBrake: touchBrake || gp.brk
       };
       lookAcc.x = 0; lookAcc.y = 0;
-      edge.jump = edge.interact = edge.phone = edge.map = edge.cam = edge.horn = false;
+      edge.jump = edge.interact = edge.phone = edge.map = edge.cam = edge.horn = edge.vehicle = false;
       return out;
     }
 

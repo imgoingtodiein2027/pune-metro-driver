@@ -227,7 +227,7 @@
   // Hourly ridership & NPC types
   var HOURS_VOL = [.2, .15, .15, .15, .5, .5, 3, 7, 11, 10, 7, 5, 5, 4.5, 4.5, 5, 7, 11, 12, 8, 5, 3, 1.5, .6];
   var VOL_MAX = 12;
-  function hourVol(t) { var h = Math.floor((t % 86400) / 3600) % 24; return HOURS_VOL[h] / VOL_MAX; }
+  function hourVol(t) { var h = Math.floor((((t % 86400) + 86400) % 86400) / 3600) % 24; return HOURS_VOL[h] / VOL_MAX; }
   function dayPart(h) {
     return h < 5 ? 'Late night' : h < 7 ? 'Early morning' : h < 11 ? 'Morning rush' : h < 16 ? 'Afternoon' : h < 20 ? 'Evening rush' : h < 23 ? 'Late evening' : 'Night';
   }

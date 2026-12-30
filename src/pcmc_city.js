@@ -331,7 +331,7 @@
       root: root,
       interiors: interiors,
       concourseSpawn: { x: 14.0, y: -5.42, z: 32.0, zone: 'concourse' },
-      streetSpawn: { x: 16.5, y: -13.93, z: 26.0, zone: 'street' },
+      streetSpawn: { x: 20.5, y: -13.93, z: 42.0, zone: 'street' },
       updateConcourse: updateConcourse
     };
   }

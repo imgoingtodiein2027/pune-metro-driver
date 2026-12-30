@@ -505,13 +505,51 @@
             showToast('Photo saved!');
           } catch (_) {}
         });
+        el(body, 'button', 'pos-btn ' + (state.recVideo ? 'red' : 'alt'), state.recVideo ? '⏹ Stop Video Rec' : '🎥 Record 3s Clip', function() {
+          var srcC = document.getElementById('c');
+          if (!srcC || typeof MediaRecorder === 'undefined' || !srcC.captureStream) {
+            showToast('Video recording unsupported in this browser.');
+            return;
+          }
+          if (state.recVideo) return;
+          state.recVideo = true;
+          render();
+          try {
+            var chunks = [];
+            var stream = srcC.captureStream(15);
+            var mr = new MediaRecorder(stream);
+            mr.ondataavailable = function(e) { if (e.data && e.data.size) chunks.push(e.data); };
+            mr.onstop = function() {
+              state.recVideo = false;
+              try {
+                var blob = new Blob(chunks, { type: 'video/webm' });
+                var vurl = URL.createObjectURL(blob);
+                state.photos.unshift({ t: simClock(), url: vurl, isVideo: true, filter: 'WEBM' });
+                showToast('Saved video clip to Gallery!');
+              } catch (_) {}
+              render();
+            };
+            mr.start();
+            setTimeout(function() { if (mr.state === 'recording') mr.stop(); }, 2800);
+          } catch (_) {
+            state.recVideo = false;
+            showToast('Unable to start canvas recorder.');
+            render();
+          }
+        });
       } else if (app.id === 'gallery') {
         if (!state.photos.length) el(body, 'div', 'pos-card', 'No photos yet. Use Camera or SnapPulse to capture live 3D views!');
         state.photos.forEach(function(ph, idx) {
           var c = el(body, 'div', 'pos-card');
-          var img = document.createElement('img');
-          img.src = ph.url; img.style.width = '100%'; img.style.borderRadius = '8px';
-          c.appendChild(img);
+          if (ph.isVideo) {
+            var vid = document.createElement('video');
+            vid.src = ph.url; vid.controls = true; vid.style.width = '100%'; vid.style.borderRadius = '8px';
+            c.appendChild(vid);
+          } else {
+            var img = document.createElement('img');
+            img.src = ph.url; img.style.width = '100%'; img.style.borderRadius = '8px';
+            c.appendChild(img);
+          }
           var r = el(c, 'div'); r.style.display = 'flex'; r.style.justifyContent = 'space-between'; r.style.marginTop = '5px';
           el(r, 'span', '', ph.t + ' · ' + (ph.filter || 'RAW'));
           el(r, 'button', 'pos-btn alt', 'Share', function() {
@@ -591,8 +629,37 @@
         el(body, 'div', 'pos-card', net && net.connected ? ('Online: ' + (players.length + 1) + '/5 players in ' + net.room) : 'Offline · Run `node server/server.js` for live multiplayer calls/DMs.');
         if (app.id === 'phone') {
           el(body, 'button', 'pos-btn teal', net && net.micOn ? 'Mute Proximity Voice' : 'Toggle Proximity Voice', function() { if (net && net.toggleMic) net.toggleMic(); render(); });
+          el(body, 'button', 'pos-btn green', 'WebRTC Audio Call (Peer)', function() {
+            if (game.callManager && players.length) game.callManager.startCall(players[0].id, false);
+            else showToast('Connect to multiplayer with a friend to start WebRTC call.');
+          });
           el(body, 'button', 'pos-btn alt', 'Test Incoming Call Screen', function() { state.incomingCall = NPC_CONTACTS[0]; render(); });
         }
+        el(body, 'button', 'pos-btn alt', state.recVoice ? '⏹ Recording Voice…' : '🎙 Record Voice Note (2s)', function() {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+            showToast('Mic recording unavailable (requires HTTPS/mic).');
+            return;
+          }
+          if (state.recVoice) return;
+          state.recVoice = true; render();
+          navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream) {
+            var mr = new MediaRecorder(stream), chunks = [];
+            mr.ondataavailable = function(e) { if (e.data && e.data.size) chunks.push(e.data); };
+            mr.onstop = function() {
+              stream.getTracks().forEach(function(t) { t.stop(); });
+              state.recVoice = false;
+              if (net && net.connected) net.send({ type: 'chat', text: '🎙 [Voice message clip]' });
+              state.notifs.unshift('Voice note recorded (' + chunks.length + ' chunk)');
+              showToast('Voice note saved!');
+            };
+            mr.start();
+            setTimeout(function() { if (mr.state === 'recording') mr.stop(); }, 2000);
+          }).catch(function() {
+            state.recVoice = false;
+            showToast('Microphone permission denied.');
+            render();
+          });
+        });
         var mInp = el(body, 'input', 'pos-input'); mInp.placeholder = 'CharchaChat message…';
         el(body, 'button', 'pos-btn', 'Send', function() {
           var t = mInp.value.trim(); if (!t) return;
@@ -767,9 +834,27 @@
               render();
             });
           });
+        } else {
+          // 3x3 Pattern Lock (default L-pattern: 1-2-3-6-9 -> '01258')
+          if (!state.patEntry) state.patEntry = '';
+          el(lw, 'div', '', 'Pattern (tap 1→2→3→6→9)').style.fontSize = '9.5px';
+          var patGrid = el(lw, 'div', 'pos-pin-grid');
+          for (var pt = 0; pt < 9; pt++) {
+            (function(idx) {
+              var sel = state.patEntry.indexOf(String(idx)) >= 0;
+              var pb = el(patGrid, 'button', 'pos-calc-btn', sel ? '●' : String(idx + 1), function() {
+                if (sel) return;
+                state.patEntry += String(idx);
+                if (state.patEntry === '01258') { state.locked = false; state.patEntry = ''; showToast('Pattern unlocked!'); }
+                else if (state.patEntry.length >= 5) { state.patEntry = ''; showToast('Try L-pattern: 1-2-3-6-9'); }
+                render();
+              });
+              if (sel) { pb.style.background = '#22d3ee'; pb.style.color = '#062026'; }
+            })(pt);
+          }
         }
-        el(lw, 'button', 'pos-fp-pad', '☝', function() { state.locked = false; state.pinEntry = ''; render(); });
-        el(lw, 'div', '', state.requirePin ? 'Tap Fingerprint or enter PIN' : 'Tap Fingerprint to Unlock').style.fontSize = '10px';
+        el(lw, 'button', 'pos-fp-pad', '☝', function() { state.locked = false; state.pinEntry = ''; state.patEntry = ''; render(); });
+        el(lw, 'div', '', state.requirePin ? 'Tap Fingerprint or enter PIN' : 'Tap Fingerprint or draw Pattern').style.fontSize = '10px';
       } else if (state.recents) {
         var rw = el(screen, 'div', 'pos-app');
         el(el(rw, 'div', 'pos-app-head'), 'span', '', 'Recent Apps (' + state.openApps.length + ')');

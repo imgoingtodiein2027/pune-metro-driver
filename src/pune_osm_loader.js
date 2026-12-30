@@ -234,6 +234,38 @@
       };
     }
 
+    // Optional auto-load of pre-fetched real OSM chunks (enable with ?osm=1 after running tools/fetch_all_pune_osm.sh)
+    if (/[?&]osm=1/.test(location.search || '')) {
+      ['pcmc', 'shivajinagar', 'old_pune'].forEach(function(slug) {
+        fetch('./assets/osm/' + slug + '.json').then(function(r) {
+          if (!r.ok) return null;
+          return r.json();
+        }).then(function(json) {
+          if (json) {
+            var sub = new T.Group();
+            sub.name = 'osm_' + slug;
+            osmGroup.add(sub);
+            var bItems = [];
+            (json.buildings || []).forEach(function(b) {
+              bItems.push({ w: b.w, h: b.h, d: b.d, x: b.x, y: GY + b.h * 0.5, z: b.z });
+            });
+            if (bItems.length) E.addBatched(sub, bItems, E.M(0xd2cab8));
+            var rItems = [];
+            (json.roads || []).forEach(function(rd) {
+              var pts = rd.pts || [];
+              for (var i = 0; i < pts.length - 1; i++) {
+                var x1 = pts[i][0], z1 = pts[i][1], x2 = pts[i + 1][0], z2 = pts[i + 1][1];
+                var len = Math.hypot(x2 - x1, z2 - z1);
+                if (len < 0.5) continue;
+                rItems.push({ w: rd.w || 8, h: 0.1, d: len, x: (x1 + x2) * 0.5, y: GY + 0.05, z: (z1 + z2) * 0.5, ry: Math.atan2(x2 - x1, z2 - z1) });
+              }
+            });
+            if (rItems.length) E.addBatched(sub, rItems, bayMat);
+          }
+        }).catch(function() {});
+      });
+    }
+
     return {
       root: root,
       osmGroup: osmGroup,

@@ -703,6 +703,18 @@ function handleMessage(client, raw) {
       sdp: msg.sdp || undefined,
       candidate: msg.candidate || undefined
     });
+  } else if (msg.type === 'webrtc_offer' || msg.type === 'webrtc_answer' || msg.type === 'webrtc_ice' || msg.type === 'webrtc_hangup') {
+    // WebRTC PuneOS audio/video call signaling relay (strictly point-to-point!)
+    const targetClient = room.clients.get(String(msg.to || ''));
+    if (!targetClient) return;
+    sendJson(targetClient, {
+      type: msg.type,
+      from: player.id,
+      fromName: player.name,
+      video: msg.video != null ? !!msg.video : undefined,
+      sdp: msg.sdp || undefined,
+      candidate: msg.candidate || undefined
+    });
   }
 }
 
