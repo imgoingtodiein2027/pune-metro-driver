@@ -1,0 +1,5 @@
+{
+  "attribution": "© OpenStreetMap contributors (ODbL 1.0)",
+  "chunks": ["pcmc", "old_pune"],
+  "note": "shivajinagar timed out on Overpass mirror; add 'shivajinagar' here after running tools/fetch_all_pune_osm.sh locally."
+}

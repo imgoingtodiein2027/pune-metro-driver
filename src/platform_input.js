@@ -193,6 +193,13 @@
     window.addEventListener('keyup', function(e) {
       downKeys[normKey(e.key)] = 0;
     });
+    window.addEventListener('blur', function() {
+      downKeys = {};
+      touchPower = touchBrake = touchRev = touchSteerL = touchSteerR = false;
+      joyVec.x = joyVec.y = 0;
+    });
+    var touchRev = false;
+    var lastHudKey = '';
 
     // Build Responsive Mobile Touch HUD
     var mobRoot = document.createElement('div');
@@ -235,19 +242,23 @@
       b.type = 'button';
       b.className = 'mob-btn ' + (cls || '');
       b.textContent = lbl;
+      var activePid = null;
       b.addEventListener('pointerdown', function(ev) {
         ev.preventDefault(); ev.stopPropagation();
+        activePid = ev.pointerId;
+        try { if (b.setPointerCapture) b.setPointerCapture(ev.pointerId); } catch (_) {}
         b.classList.add('active'); vibrate(14);
         if (onTap) onTap();
         if (onHold) onHold(true);
       });
-      function rel() {
+      function rel(ev) {
+        if (activePid !== null && ev && ev.pointerId != null && ev.pointerId !== activePid) return;
+        activePid = null;
         b.classList.remove('active');
         if (onHold) onHold(false);
       }
       b.addEventListener('pointerup', rel);
       b.addEventListener('pointercancel', rel);
-      b.addEventListener('pointerleave', rel);
       parent.appendChild(b);
       return b;
     }
@@ -268,6 +279,7 @@
     padRight.appendChild(vehRow);
     makeTouchBtn(vehRow, '◄', 'pill', null, function(on) { touchSteerL = on; });
     makeTouchBtn(vehRow, '►', 'pill', null, function(on) { touchSteerR = on; });
+    makeTouchBtn(vehRow, 'REV', 'pill', null, function(on) { touchRev = on; });
     makeTouchBtn(vehRow, 'BRK', 'warn pill', null, function(on) { touchBrake = on; });
     makeTouchBtn(vehRow, 'GAS', 'go pill', null, function(on) { touchPower = on; });
     makeTouchBtn(vehRow, 'EXIT', 'primary pill', function() { edge.vehicle = true; });
@@ -374,13 +386,17 @@
 
     function sample(isWalkMode, inVehicle) {
       var gp = pollGamepad();
-      // Show/hide mobile walk vs vehicle vs train clusters cleanly
       if (activeMode === 'mobile') {
-        actGrid.style.display = (isWalkMode && !inVehicle) ? 'grid' : 'none';
-        joy.style.display = (isWalkMode && !inVehicle) ? 'block' : 'none';
-        lookZone.style.display = (isWalkMode && !inVehicle) ? 'block' : 'none';
-        vehRow.style.display = inVehicle ? 'flex' : 'none';
-        drvRow.style.display = (!isWalkMode && !inVehicle) ? 'flex' : 'none';
+        var hKey = inVehicle ? 'veh' : (isWalkMode ? 'walk' : 'drv');
+        if (hKey !== lastHudKey) {
+          lastHudKey = hKey;
+          touchPower = touchBrake = touchRev = touchSteerL = touchSteerR = false;
+          actGrid.style.display = (hKey === 'walk') ? 'grid' : 'none';
+          joy.style.display = (hKey === 'walk') ? 'block' : 'none';
+          lookZone.style.display = (hKey === 'walk') ? 'block' : 'none';
+          vehRow.style.display = (hKey === 'veh') ? 'flex' : 'none';
+          drvRow.style.display = (hKey === 'drv') ? 'flex' : 'none';
+        }
       }
       var kFwd = (downKeys[normKey(cfg.keys.forward)] || downKeys['ArrowUp'] ? 1 : 0) -
                  (downKeys[normKey(cfg.keys.back)] || downKeys['ArrowDown'] ? 1 : 0);
@@ -389,7 +405,7 @@
 
       var steerTouch = (touchSteerR ? 1 : 0) - (touchSteerL ? 1 : 0);
       var mx = kStr + joyVec.x + gp.mx + steerTouch;
-      var my = kFwd + joyVec.y + gp.my;
+      var my = kFwd + joyVec.y + gp.my - (inVehicle && touchRev ? 1 : 0);
       if (cfg.autoRun && isWalkMode && !inVehicle && Math.abs(my) < 0.05) my = 1;
 
       var sprint = cfg.toggleSprint ? sprintToggled : !!(downKeys[normKey(cfg.keys.sprint)] || sprintToggled || gp.sprint);

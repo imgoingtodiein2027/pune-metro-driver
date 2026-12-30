@@ -19,6 +19,7 @@ JS_FILES = [
     os.path.join(SRC, "train.js"),
     os.path.join(SRC, "pcmc_city.js"),
     os.path.join(SRC, "pune_openworld.js"),
+    os.path.join(SRC, "pune_full_catalog.js"),
     os.path.join(SRC, "pune_osm_loader.js"),
     os.path.join(ROOT, "vendor", "GLTFLoader.js"),
     os.path.join(SRC, "physics_vehicles.js"),
@@ -345,21 +346,24 @@ HTML_TEMPLATE = f"""<!doctype html>
           </div>
           <div class="btn-row" id="atlasTabs" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">
             <button class="btn-pill teal" data-atab="zones" type="button">7 Regions</button>
+            <button class="btn-pill" data-atab="localities" type="button">149 Localities</button>
+            <button class="btn-pill" data-atab="categories" type="button">233 Asset Types</button>
             <button class="btn-pill" data-atab="landmarks" type="button">18 Landmarks</button>
             <button class="btn-pill" data-atab="rail" type="button">7 Railway Stns</button>
             <button class="btn-pill" data-atab="shops" type="button">Shops &amp; Nightlife</button>
             <button class="btn-pill" data-atab="roads" type="button">Major Roads</button>
             <button class="btn-pill" data-atab="sources" type="button">OSM &amp; Sources</button>
           </div>
+          <input id="atlasSearchInp" type="text" placeholder="Search any Pune / PCMC locality or business (e.g. Baner, Laxmi Road, Brewery, Hospital)…" style="width:100%;margin-bottom:8px;padding:7px 10px;border-radius:8px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16);font-size:12px" hidden>
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
             <label class="hud-btn accent2" style="cursor:pointer">
               Import OSM JSON
               <input id="osmFileInp" type="file" accept=".json,.geojson" hidden>
             </label>
-            <span id="osmImportStatus" class="muted-text" style="font-size:11px">Procedural Pune+PCMC base active · Drop Overpass Turbo .json to overlay real OSM geometry.</span>
+            <span id="osmImportStatus" class="muted-text" style="font-size:11px">Loading real OpenStreetMap chunks (© OpenStreetMap contributors, ODbL 1.0)…</span>
           </div>
-          <div class="scroll-list atlas-grid" id="atlasList" style="max-height:50vh"></div>
-          <p class="muted-text" style="font-size:11px;margin-top:8px">Streamed procedural open world: walk/sprint seamlessly anywhere across districts with Shift+WASD, or click Travel to jump straight to any region, monument, or railway station.</p>
+          <div class="scroll-list atlas-grid" id="atlasList" style="max-height:46vh"></div>
+          <p class="muted-text" style="font-size:11px;margin-top:8px">Combines real OpenStreetMap roads/buildings/bus stops (PCMC, Shivajinagar, Old Pune) with procedural 149-locality Pune+PCMC open-world hubs, 18 landmarks, and 233 building/business classes.</p>
         </div>
       </div>
 

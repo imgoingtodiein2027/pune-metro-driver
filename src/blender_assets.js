@@ -35,8 +35,9 @@
       n.receiveShadow = true;
       if (n.material && n.material.isMeshStandardMaterial) {
         if (n.material.envMapIntensity == null) n.material.envMapIntensity = 1.05;
-        if (G.PM_3D && G.PM_3D.envTex && !n.material.envMap) {
-          n.material.envMap = G.PM_3D.envTex;
+        var env = (G.PM_3D && typeof G.PM_3D.getEnvMap === 'function') ? G.PM_3D.getEnvMap() : null;
+        if (env && !n.material.envMap) {
+          n.material.envMap = env;
         }
         n.material.needsUpdate = true;
       }

@@ -123,13 +123,15 @@
     // Rich green ground base (y = -14.0 top)
     E.box(cityRoot, E.M(0x365429), 1100, 1.0, 1100, 0, -14.5, 0);
 
+    var pbrSet = (G.PM_PBR && typeof G.PM_PBR.getMaterialSet === 'function') ? G.PM_PBR.getMaterialSet(T) : null;
     // Multi-lane Arterial Road beneath & flanking viaduct (west: -17.0..-5.2, median: -5.2..+0.8, east: +0.8..+12.6)
-    var asphaltMat = E.M(0x23272e);
+    var asphaltMat = (pbrSet && pbrSet.asphalt) ? pbrSet.asphalt : E.M(0x23272e);
     E.box(cityRoot, asphaltMat, 11.8, 0.08, 920, -11.1, -13.96, 0);
     E.box(cityRoot, asphaltMat, 11.8, 0.08, 920, 6.7, -13.96, 0);
     // Concrete sidewalk aprons flanking road
-    E.box(cityRoot, E.M(0x888b86), 2.4, 0.14, 920, -18.2, -13.93, 0);
-    E.box(cityRoot, E.M(0x888b86), 2.4, 0.14, 920, 13.8, -13.93, 0);
+    var swMat = (pbrSet && pbrSet.concrete) ? pbrSet.concrete : E.M(0x888b86);
+    E.box(cityRoot, swMat, 2.4, 0.14, 920, -18.2, -13.93, 0);
+    E.box(cityRoot, swMat, 2.4, 0.14, 920, 13.8, -13.93, 0);
     // Central raised landscaped median under piers
     E.box(cityRoot, E.M(0x2f5425), 5.6, 0.22, 920, -2.2, -13.89, 0);
 
@@ -737,7 +739,9 @@
         eSteel.push({ w: 0.22, h: 0.22, d: L_LEN, x: lx, y: 6.56, z: MID_Z });
       });
       [-6.8, -3.8, -0.6, 2.4].forEach(function(lx) {
-        eSkylight.push({ w: 0.14, h: 0.05, d: L_LEN - 4, x: lx, y: 6.46, z: MID_Z });
+        var dxv = lx + 2.2;
+        var sy = 3.24 + 0.44 * Math.sqrt(Math.max(0, 11.4 * 11.4 - dxv * dxv)) - 0.04;
+        eSkylight.push({ w: 0.14, h: 0.05, d: L_LEN - 4, x: lx, y: sy, z: MID_Z });
       });
 
       // Elevated Skywalk Pedestrian Footbridge + Enclosed Side Staircase reaching East Sidewalk (y=-13.93)
@@ -783,7 +787,7 @@
         uFrame.push({ w: 4.5, h: 6.8, d: 0.6, x: 4.4, y: 3.6, z: ez });
       });
 
-      // Unbroken Single-Sided Glass Platform Screen Doors (PSDs) along x = 1.56 (8cm from train doors!)
+      // Unbroken Single-Sided Glass Platform Screen Doors (PSDs) along x = 1.56 (sliding leaves offset to 1.52!)
       var psdDoors = [];
       var psdEdges = [-12];
       [13.0, 35.6, 58.2].forEach(function(cz) {
@@ -794,7 +798,7 @@
           [-1, 1].forEach(function(sign) {
             var leaf = new T.Mesh(new T.PlaneGeometry(0.76, 2.04), platGlassMat);
             leaf.rotation.y = Math.PI / 2;
-            leaf.position.set(1.56, 1.96, dz + sign * 0.39);
+            leaf.position.set(1.52, 1.96, dz + sign * 0.39);
             ugGroup.add(leaf);
             psdDoors.push({ m: leaf, z: dz, sign: sign });
           });
@@ -1060,7 +1064,7 @@
       }
 
       var isPurple = p.lineKey === 'purple';
-      var endUp = isPurple ? (p.dir > 0 ? p.stations[7].worldX + 1500 : p.stations[p.stations.length - 1].worldX - (p.stations[p.stations.length - 8].worldX + 1500)) : 999999;
+      var endUp = isPurple ? (p.dir > 0 ? p.stations[7].worldX + 1500 : (p.stations[4] ? p.stations[4].worldX + 900 : 5300)) : 999999;
       portalGroup.visible = isPurple && !p.under;
       if (isPurple) {
         portalGroup.position.z = -endUp;

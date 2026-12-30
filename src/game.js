@@ -14,6 +14,7 @@
     var train = TR.buildTrain();
     var world = W.buildWorld();
     var openWorld = G.PM_OPENWORLD ? G.PM_OPENWORLD.buildOpenWorld(E.scene) : null;
+    var catalogStorefronts = G.PM_CATALOG && G.PM_CATALOG.buildDistrictStorefronts ? G.PM_CATALOG.buildDistrictStorefronts(E.scene) : null;
     var osmMobility = G.PM_OSM ? G.PM_OSM.buildMobilityExtras(E.scene) : null;
     var phys = G.PM_PHYS ? G.PM_PHYS.buildPhysicsAndVehicles(E.scene, openWorld) : null;
     var blenderAssets = G.PM_BLENDER ? G.PM_BLENDER.createBlenderAssets(E.scene, phys) : null;
@@ -287,9 +288,11 @@
         phys.veh.driving = false;
         phys.veh.speed = 0;
         S.zone = 'street';
-        S.px = phys.veh.x + Math.cos(phys.veh.yaw) * 2.2;
-        S.pz = phys.veh.z - Math.sin(phys.veh.yaw) * 2.2;
+        var ex = phys.resolveCollision(phys.veh.x + Math.cos(phys.veh.yaw) * 2.2, phys.veh.z - Math.sin(phys.veh.yaw) * 2.2, 0.45, true);
+        S.px = ex.x;
+        S.pz = ex.z;
         S.py = -13.93;
+        S.jumpY = 0; S.jumpVel = 0;
         me.visible = true;
         setMsg('Exited ' + phys.veh.kind.toUpperCase(), 1.8);
       } else {
@@ -329,6 +332,7 @@
       _targetYaw = S.yaw;
       _targetPitch = -0.04;
       S.sit = null;
+      S.jumpY = 0; S.jumpVel = 0;
       S.camMode = 'walk';
       _camInited = false;
       setMsg('Respawned at PCMC Platform 1', 2.4);
@@ -337,6 +341,12 @@
     function respawn() {
       if (net && net.connected) net.respawn();
       else localRespawn();
+    }
+
+    function refreshWaitSchedule() {
+      if (!S.t) S.t = realSec();
+      plan(nextDep(S.t));
+      if (S.sch && S.sch[0]) S.sch[0].a = S.t + 180;
     }
 
     function teleportZone(zone) {
@@ -349,6 +359,8 @@
       S.stationIdx = 0;
       S.x = 0;
       S.v = 0;
+      S.jumpY = 0; S.jumpVel = 0;
+      refreshWaitSchedule();
       _camInited = false;
       if (z === 'platform') {
         S.zone = 'platform';
@@ -390,6 +402,7 @@
       S.stationIdx = 0;
       S.x = 0;
       S.v = 0;
+      refreshWaitSchedule();
       S.zone = 'street';
       S.px = x;
       S.py = groundY != null ? groundY : -13.93;
@@ -588,7 +601,8 @@
 
     function skipPlatformWait() {
       if (S.phase !== 'wait') return;
-      var q = S.sch[S.stationIdx];
+      var q = S.sch && S.sch[S.stationIdx];
+      if (!q) return;
       var targetT = q.a - 7;
       if (S.t < targetT) {
         if (S.timePreset === 'live') {
@@ -834,7 +848,8 @@
       }
 
       if (S.phase === 'wait') {
-        var qi = S.stationIdx, q = S.sch[qi];
+        var qi = S.stationIdx, q = S.sch && S.sch[qi];
+        if (!q) return;
         var stX = S.stations[qi].worldX;
         var rem = q.a - S.t;
         if (!S.arrAnn && rem < 12 && rem > 0) {
@@ -984,10 +999,10 @@
         if (inp.map && G.PM_UI && G.PM_UI.openAtlas) G.PM_UI.openAtlas();
         if (inp.vehicle) { toggleVehicle(); inVehicle = !!(phys && phys.veh.driving); }
         if (S.camMode !== 'walk' && !inVehicle) {
-          if (inp.touchPower) setPowerHold(true);
-          else if (!keys.pwrKey && holdPower) setPowerHold(false);
-          if (inp.touchBrake) setBrakeHold(true);
-          else if (!keys.brkKey && holdBrake) setBrakeHold(false);
+          if (inp.touchPower) { keys._tp = 1; setPowerHold(true); }
+          else if (keys._tp) { keys._tp = 0; if (!keys.pwrKey) setPowerHold(false); }
+          if (inp.touchBrake) { keys._tb = 1; setBrakeHold(true); }
+          else if (keys._tb) { keys._tb = 0; if (!keys.brkKey) setBrakeHold(false); }
         }
       }
 
@@ -1002,13 +1017,15 @@
         S._playerSpeed = Math.abs(v.speed);
         me.visible = (v.kind === 'scooter');
         if (me.visible) {
-          me.position.set(v.x, v.y + 0.16, v.z);
-          me.rotation.y = v.yaw;
+          me.rotation.order = 'YXZ';
+          me.position.set(v.x - Math.sin(v.yaw) * 0.22, v.y + 0.16, v.z - Math.cos(v.yaw) * 0.22);
+          me.rotation.set(v.pitch || 0, v.yaw, v.roll || 0);
           NPC.pose(me, true, false);
         }
         var chDist = v.kind === 'car' ? 7.4 : 5.6;
         var chH = v.kind === 'car' ? 3.2 : 2.5;
-        _camTargetPos.set(v.x - Math.sin(v.yaw) * chDist, v.y + chH, v.z - Math.cos(v.yaw) * chDist);
+        var camCol = phys.resolveCollision(v.x - Math.sin(v.yaw) * chDist, v.z - Math.cos(v.yaw) * chDist, 0.45, true);
+        _camTargetPos.set(camCol.x, v.y + chH, camCol.z);
         _camTargetLook.set(v.x + Math.sin(v.yaw) * 7.5, v.y + 1.25, v.z + Math.cos(v.yaw) * 7.5);
         if (net && net.connected) {
           net.sendInput({ x: S.px, y: S.py, z: S.pz, yaw: S.yaw, pitch: 0, zone: 'street', anim: Math.abs(v.speed) > 0.4 ? 'walk' : 'idle', sit: true, phone: S.phone, dt: dt });
@@ -1019,10 +1036,15 @@
         fwd = Math.max(-1, Math.min(1, fwd));
         strafe = Math.max(-1, Math.min(1, strafe));
         var crouchOn = !!(inp && inp.crouch);
-        if (inp && inp.jump && S.jumpY <= 0.01 && !S.sit) S.jumpVel = 6.2;
+        if (inp && inp.jump && S.jumpY <= 0.01 && !S.sit) S.jumpVel = inTrain() ? 3.1 : 6.2;
         if (inp && inp.interact) {
           if (inTrain()) toggleSit();
           else greetNPC();
+        }
+        // Push player clear of train doorway threshold even if standing still when doors close!
+        if (!doorsOpen() && (S.zone === 'train' || S.zone === 'platform')) {
+          if (inTrain() && S.px > 1.10) S.px = 1.10;
+          else if (!inTrain() && S.px < 1.88) S.px = 1.88;
         }
         var moving = 0;
 
@@ -1045,12 +1067,23 @@
             nz = Math.max(8.8, Math.min(43.2, nz));
             S.py = -5.42;
           } else if (S.zone === 'street') {
-            // Unrestricted open-world exploration with smooth AABB sliding building collision!
             nx = Math.max(-1280.0, Math.min(1280.0, nx));
             nz = Math.max(-1280.0, Math.min(1280.0, nz));
             if (phys) {
               var colRes = phys.resolveCollision(nx, nz, 0.45, true);
               nx = colRes.x; nz = colRes.z;
+            }
+            // Walk directly into enterable PCMC interiors through open doorways
+            if (world.pcmc && world.pcmc.interiors) {
+              var iks = Object.keys(world.pcmc.interiors);
+              for (var ii = 0; ii < iks.length; ii++) {
+                var ik = iks[ii], iv = world.pcmc.interiors[ik];
+                if (Math.abs(nz - iv.z) < 1.55) {
+                  if ((iv.x > 0 && nx > 26.8 && nx < 28.4) || (iv.x < 0 && nx < -28.8 && nx > -30.4)) {
+                    S.zone = ik; nx = iv.x > 0 ? 28.8 : -30.6; setMsg('Entered ' + iv.label, 2.2); break;
+                  }
+                }
+              }
             }
             var onRailPlat = false;
             if (openWorld && openWorld.RAIL_STATIONS) {
@@ -1061,9 +1094,17 @@
             }
             S.py = onRailPlat ? -12.85 : -13.93;
           } else if (zInter) {
-            nx = Math.max(zInter.minX, Math.min(zInter.maxX, nx));
-            nz = Math.max(zInter.minZ, Math.min(zInter.maxZ, nz));
-            S.py = zInter.y + 0.12;
+            var exitDoor = Math.abs(nz - zInter.z) < 1.55 && ((zInter.x > 0 && nx < zInter.minX) || (zInter.x < 0 && nx > zInter.maxX));
+            if (exitDoor) {
+              S.zone = 'street';
+              nx = zInter.x > 0 ? 25.4 : -27.4;
+              S.py = -13.93;
+              setMsg('Returned to Pimpri-Chinchwad Street', 1.8);
+            } else {
+              nx = Math.max(zInter.minX, Math.min(zInter.maxX, nx));
+              nz = Math.max(zInter.minZ, Math.min(zInter.maxZ, nz));
+              S.py = zInter.y + 0.12;
+            }
           } else {
             var atDoor = false;
             if (doorsOpen()) {
@@ -1246,13 +1287,13 @@
       }
       if (S.camMode === 'walk') {
         if (phys && phys.veh.driving && e.key === ' ') { keys.brkKey = 1; e.preventDefault(); }
+        if (!e.repeat && (e.key === 'g' || e.key === 'G')) greetNPC();
         if (!inputSys) {
           if (KM[e.key]) { keys[KM[e.key]] = 1; e.preventDefault(); }
           if (e.key === 'Shift') keys.sprint = 1;
-          if (e.key === ' ' && !e.repeat && S.jumpY <= 0.01 && !S.sit && !(phys && phys.veh.driving)) { S.jumpVel = 6.2; e.preventDefault(); }
+          if (e.key === ' ' && !e.repeat && S.jumpY <= 0.01 && !S.sit && !(phys && phys.veh.driving)) { S.jumpVel = inTrain() ? 3.1 : 6.2; e.preventDefault(); }
           if (e.key === 'e' || e.key === 'E') toggleSit();
           if ((e.key === 'f' || e.key === 'F') && !e.repeat) toggleVehicle();
-          if (!e.repeat && (e.key === 'g' || e.key === 'G')) greetNPC();
         }
       } else {
         if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { keys.pwrKey = 1; setPowerHold(true); e.preventDefault(); }
@@ -1293,9 +1334,13 @@
       lastT = now;
 
       fpsFrames++;
-      if (now - fpsLast >= 500) {
+      if (now - fpsLast > 2500) {
+        fpsLast = now;
+        fpsFrames = 0;
+        cpuAccum = 0;
+      } else if (now - fpsLast >= 500) {
         fpsValue = Math.round((fpsFrames * 1000) / (now - fpsLast));
-        cpuMsAvg = +(cpuAccum / Math.max(1, fpsFrames)).toFixed(1);
+        cpuMsAvg = +(cpuAccum / Math.max(1, fpsFrames - 1)).toFixed(1);
         cpuAccum = 0;
         fpsFrames = 0;
         fpsLast = now;
@@ -1316,7 +1361,7 @@
       var isCityZone = S.zone !== 'platform' && S.zone !== 'train';
       var vx = isCityZone ? 0 : (S.phase === 'wait' ? S.stations[S.stationIdx].worldX : S.x);
       var isPurple = S.lineKey === 'purple';
-      var endUp = isPurple ? (S.dir > 0 ? S.stations[7].worldX + 1500 : S.stations[S.stations.length - 1].worldX - (S.stations[7].worldX + 1500)) : 999999;
+      var endUp = isPurple ? (S.dir > 0 ? S.stations[7].worldX + 1500 : (S.stations[4] ? S.stations[4].worldX + 900 : 5300)) : 999999;
       var under = isPurple && (S.dir > 0 ? vx > endUp : vx < endUp);
 
       var skyRes = E.updateSky(S.t, under, E.cam.position);
@@ -1327,6 +1372,12 @@
         if (activeZone && activeZone.name && !S.faceZoom) {
           S.curZoneName = activeZone.name;
         }
+      }
+      if (catalogStorefronts && catalogStorefronts.update) catalogStorefronts.update(under);
+      if (isCityZone && !under && G.PM_CATALOG && G.PM_CATALOG.findNearestLocality && Math.floor(now / 700) !== S._locTick) {
+        S._locTick = Math.floor(now / 700);
+        var nl = G.PM_CATALOG.findNearestLocality(S.px, S.pz);
+        if (nl && nl.locality && nl.distanceM < 220) S.curZoneName = nl.locality.name + ' (' + nl.locality.region + ')';
       }
       if (osmMobility && osmMobility.root) osmMobility.root.visible = !under;
       if (phys) phys.update(dt, under);
@@ -1353,7 +1404,7 @@
       var target = currentTarget();
       var q = S.sch && S.sch[Math.min(S.stationIdx, S.stations.length - 1)];
       var subText = dw
-        ? ('DEPARTS ' + (q ? D.hms(q.d).slice(0, 5) : '--:--') + ' · DOORS OPEN ' + (S.dir > 0 ? 'RIGHT' : 'LEFT'))
+        ? ('DEPARTS ' + (q ? D.hms(q.d).slice(0, 5) : '--:--') + ' · DOORS OPEN RIGHT')
         : (q ? ('ARRIVES ' + D.hms(q.a).slice(0, 5) + ' · ' + (q.a - S.t < 45 ? 'ARRIVING' : 'IN ' + Math.ceil((q.a - S.t) / 60) + ' MIN')) : 'PLEASE STAND CLEAR');
 
       train.updateVisuals({

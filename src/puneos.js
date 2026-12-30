@@ -586,13 +586,21 @@
         var posts = (net && net.posts && net.posts.length ? net.posts : []).concat(state.localPosts || []);
         posts.slice(0, 10).forEach(function(p) {
           var c = el(body, 'div', 'pos-card');
-          var hdr = el(c, 'div', '', p.author + ' · ' + (p.time || '')); hdr.style.fontWeight = '700'; hdr.style.color = p.color || '#f4249a';
-          if (p.img) { var im = document.createElement('img'); im.src = p.img; im.style.width = '100%'; im.style.borderRadius = '7px'; im.style.marginTop = '4px'; c.appendChild(im); }
+          var hdr = el(c, 'div', '', p.author + ' · ' + (p.time || '')); hdr.style.fontWeight = '700';
+          hdr.style.color = /^#[0-9a-f]{3,6}$/i.test(String(p.color || '')) ? p.color : '#f4249a';
+          if (p.img && /^data:image\/(png|jpeg|webp);base64,/i.test(String(p.img))) {
+            var im = document.createElement('img'); im.src = p.img; im.style.width = '100%'; im.style.borderRadius = '7px'; im.style.marginTop = '4px'; c.appendChild(im);
+          }
           el(c, 'div', '', p.text).style.margin = '4px 0';
-          el(c, 'button', 'pos-btn alt', '♥ ' + (p.likes ? p.likes.length : 0), function() {
+          var liked = Array.isArray(p.likes) && p.likes.indexOf('me') >= 0;
+          el(c, 'button', 'pos-btn alt', (liked ? '♥ ' : '♡ ') + (p.likes ? p.likes.length : 0), function() {
             if (!p.likes) p.likes = [];
-            p.likes.push('me');
-            if (net && net.connected) net.send({ type: 'instalife_like', postId: p.id });
+            var li = p.likes.indexOf('me');
+            if (li >= 0) p.likes.splice(li, 1);
+            else {
+              p.likes.push('me');
+              if (net && net.connected) net.send({ type: 'instalife_like', postId: p.id });
+            }
             persist(); render();
           });
         });
@@ -691,13 +699,43 @@
         var disp = el(body, 'div', 'pos-card', state.calcExpr);
         disp.style.fontSize = '22px'; disp.style.fontWeight = '800'; disp.style.textAlign = 'right';
         var grid = el(body, 'div', 'pos-calc-grid');
+        function safeEvalCalc(expr) {
+          var s = String(expr || '').replace(/\s+/g, '');
+          if (!/^[0-9+\-*/().]+$/.test(s)) return 'Err';
+          var pos = 0;
+          function parseExpr() {
+            var v = parseTerm();
+            while (pos < s.length && (s[pos] === '+' || s[pos] === '-')) {
+              var op = s[pos++]; var r = parseTerm();
+              v = op === '+' ? v + r : v - r;
+            }
+            return v;
+          }
+          function parseTerm() {
+            var v = parseFactor();
+            while (pos < s.length && (s[pos] === '*' || s[pos] === '/')) {
+              var op = s[pos++]; var r = parseFactor();
+              v = op === '*' ? v * r : (r === 0 ? NaN : v / r);
+            }
+            return v;
+          }
+          function parseFactor() {
+            if (s[pos] === '(') { pos++; var v = parseExpr(); if (s[pos] === ')') pos++; return v; }
+            if (s[pos] === '-') { pos++; return -parseFactor(); }
+            if (s[pos] === '+') { pos++; return parseFactor(); }
+            var st = pos;
+            while (pos < s.length && /[0-9.]/.test(s[pos])) pos++;
+            if (st === pos) return NaN;
+            return parseFloat(s.slice(st, pos));
+          }
+          var out = parseExpr();
+          return (pos === s.length && Number.isFinite(out)) ? String(+out.toPrecision(10)) : 'Err';
+        }
         ['7','8','9','/','4','5','6','*','1','2','3','-','C','0','=','+'].forEach(function(ch) {
           el(grid, 'button', 'pos-calc-btn' + ('/*-+='.indexOf(ch) >= 0 ? ' op' : ''), ch, function() {
             if (ch === 'C') state.calcExpr = '0';
-            else if (ch === '=') {
-              try { if (/^[0-9+\-*/.() ]+$/.test(state.calcExpr)) state.calcExpr = String(Function('"use strict";return (' + state.calcExpr + ')')()); }
-              catch (_) { state.calcExpr = 'Err'; }
-            } else state.calcExpr = state.calcExpr === '0' ? ch : state.calcExpr + ch;
+            else if (ch === '=') state.calcExpr = safeEvalCalc(state.calcExpr);
+            else state.calcExpr = (state.calcExpr === '0' || state.calcExpr === 'Err' || state.calcExpr === 'NaN' || state.calcExpr === 'Infinity') ? ch : state.calcExpr + ch;
             render();
           });
         });
@@ -798,7 +836,11 @@
         el(cb, 'div', '', state.incomingCall.role).style.opacity = '0.75';
         var cr = el(cb, 'div'); cr.style.display = 'flex'; cr.style.gap = '12px';
         el(cr, 'button', 'pos-btn red', 'Decline', function() { state.incomingCall = null; render(); });
-        el(cr, 'button', 'pos-btn green', 'Answer', function() { showToast('Connected audio call with ' + state.incomingCall.name); state.incomingCall = null; });
+        el(cr, 'button', 'pos-btn green', 'Answer', function() {
+          var cname = state.incomingCall ? state.incomingCall.name : 'Caller';
+          state.incomingCall = null;
+          showToast('Connected audio call with ' + cname);
+        });
       }
 
       if (state.shade) {

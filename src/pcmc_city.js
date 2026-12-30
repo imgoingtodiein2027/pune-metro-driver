@@ -172,27 +172,40 @@
       { title: 'PUNE BAKERY & SWEETS', sub: 'SHREWSBURY BISCUITS · PUFFS', bg: '#5c3b18', fg: '#fff', ac: '#ffd080', x: 26.5, z: -38 },
       { title: 'NEW STYLE GARMENTS', sub: 'CLOTHING & SAREES', bg: '#521f3f', fg: '#fff', ac: '#ff8cc6', x: -29.0, z: -28 },
       { title: 'METRO MOBILE REPAIR', sub: 'ACCESSORIES · RECHARGE · SIM', bg: '#1c2436', fg: '#fff', ac: '#3b82f6', x: -29.0, z: 46 },
-      { title: 'CHAI TAPRI', sub: 'CUTTING CHAI · VADA PAV', bg: '#6e3410', fg: '#fff', ac: '#ffd24d', x: 15.8, z: 50 }
+      { title: 'CHAI TAPRI', sub: 'CUTTING CHAI · VADA PAV', bg: '#6e3410', fg: '#fff', ac: '#ffd24d', x: 14.8, z: 56, isTapri: true }
     ];
 
     var bldgSpecs = [
       // East Pimpri Market Row (x = +32)
-      { x: 33, z: 38, w: 12, h: 16, d: 14, m: 0, sd: -1 },
-      { x: 33, z: 12, w: 12, h: 12, d: 15, m: 3, sd: -1 },
+      { x: 33, z: 38, w: 12, h: 16, d: 14, m: 0, sd: -1, openFront: true },
+      { x: 33, z: 12, w: 12, h: 12, d: 15, m: 3, sd: -1, openFront: true },
       { x: 33, z: -20, w: 12, h: 22, d: 13, m: 2, sd: -1 },
       { x: 33, z: -38, w: 12, h: 15, d: 12, m: 4, sd: -1 },
       // West Chinchwad Mixed Row (x = -35)
       { x: -35, z: 46, w: 12, h: 19, d: 13, m: 5, sd: 1 },
-      { x: -35, z: 22, w: 12, h: 28, d: 14, m: 1, sd: 1 },
-      { x: -35, z: -2, w: 12, h: 24, d: 14, m: 6, sd: 1 },
+      { x: -35, z: 22, w: 12, h: 28, d: 14, m: 1, sd: 1, openFront: true },
+      { x: -35, z: -2, w: 12, h: 24, d: 14, m: 6, sd: 1, openFront: true },
       { x: -35, z: -28, w: 12, h: 14, d: 13, m: 7, sd: 1 }
     ];
 
     bldgSpecs.forEach(function(b) {
-      // Main concrete/plaster mass (bottom seated flush at street ground y=-14.0!)
-      E.box(root, plasterMats[b.m % plasterMats.length], b.w, b.h, b.d, b.x, -14.0 + b.h / 2, b.z);
-      // Ground-floor rolling shutter recessed strip
-      E.box(root, E.M(0x4b535e), 0.16, 3.2, b.d - 2.6, b.x + b.sd * (b.w / 2 + 0.04), -12.4, b.z);
+      var bm = plasterMats[b.m % plasterMats.length];
+      if (b.openFront) {
+        // Split ground floor so the enterable interior is open & visible from the street!
+        var uh = b.h - 3.6;
+        E.box(root, bm, b.w, uh, b.d, b.x, -10.4 + uh / 2, b.z); // upper stories
+        E.box(root, bm, 0.5, 3.6, b.d, b.x - b.sd * (b.w / 2 - 0.25), -12.2, b.z); // rear wall
+        E.box(root, bm, b.w, 3.6, 0.5, b.x, -12.2, b.z - (b.d / 2 - 0.25)); // north side wall
+        E.box(root, bm, b.w, 3.6, 0.5, b.x, -12.2, b.z + (b.d / 2 - 0.25)); // south side wall
+        var pierD = Math.max(1.2, (b.d - 3.2) / 2);
+        var frontX = b.x + b.sd * (b.w / 2 - 0.25);
+        E.box(root, bm, 0.5, 3.6, pierD, frontX, -12.2, b.z - (1.6 + pierD / 2));
+        E.box(root, bm, 0.5, 3.6, pierD, frontX, -12.2, b.z + (1.6 + pierD / 2));
+        E.box(root, E.M(0x1f242e), b.w - 0.4, 0.16, b.d - 0.4, b.x, -10.48, b.z); // interior ceiling soffit
+      } else {
+        E.box(root, bm, b.w, b.h, b.d, b.x, -14.0 + b.h / 2, b.z);
+        E.box(root, E.M(0x4b535e), 0.16, 3.2, b.d - 2.6, b.x + b.sd * (b.w / 2 + 0.04), -12.4, b.z);
+      }
       // Awning canopy above shops
       awningArr.push({ w: 1.8, h: 0.14, d: b.d - 1.4, x: b.x + b.sd * (b.w / 2 + 0.9), y: -10.55, z: b.z, rz: b.sd * 0.2 });
 
@@ -221,18 +234,19 @@
     E.addBatched(root, tankArr, tankBlueMat);
     E.addBatched(root, tankBlackArr, tankBlackMat);
 
-    // Shop Signboards (clear Indian commercial streetscape!)
+    // Shop Signboards (flush with awning fronts & Chai Tapri roof!)
     shopDefs.forEach(function(s) {
-      var faceX = s.x > 0 ? s.x - 0.1 : s.x + 0.1;
-      var sm = new T.Mesh(new T.PlaneGeometry(s.enterable ? 5.8 : 4.8, 1.18), new T.MeshBasicMaterial({ map: makeSignTex(s.title, s.sub, s.bg, s.fg, s.ac), side: T.DoubleSide }));
-      sm.position.set(faceX, -10.1, s.z);
+      var faceX = s.isTapri ? s.x : (s.x > 0 ? s.x - 0.1 : -27.95);
+      var sy = s.isTapri ? -11.02 : -9.95;
+      var sm = new T.Mesh(new T.PlaneGeometry(s.enterable ? 5.8 : (s.isTapri ? 3.2 : 4.8), s.isTapri ? 0.82 : 1.18), new T.MeshBasicMaterial({ map: makeSignTex(s.title, s.sub, s.bg, s.fg, s.ac), side: T.DoubleSide }));
+      sm.position.set(faceX, sy, s.z);
       sm.rotation.y = s.x > 0 ? -Math.PI / 2 : Math.PI / 2;
       root.add(sm);
     });
 
-    // Roadside Chai Tapri Stall (east sidewalk near station exit!)
+    // Roadside Chai Tapri Stall (shifted to z=56 clear of skywalk stairs!)
     var stall = new T.Group();
-    stall.position.set(16.2, -13.93, 50);
+    stall.position.set(16.2, -13.93, 56);
     root.add(stall);
     E.box(stall, woodMat, 2.2, 1.0, 3.0, 0, 0.5, 0);
     E.box(stall, E.M(0x1f6282), 2.8, 0.12, 3.4, 0, 2.5, 0);

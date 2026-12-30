@@ -234,47 +234,88 @@
       };
     }
 
-    // Optional auto-load of pre-fetched real OSM chunks (enable with ?osm=1 after running tools/fetch_all_pune_osm.sh)
-    if (/[?&]osm=1/.test(location.search || '')) {
-      ['pcmc', 'shivajinagar', 'old_pune'].forEach(function(slug) {
-        fetch('./assets/osm/' + slug + '.json').then(function(r) {
-          if (!r.ok) return null;
-          return r.json();
-        }).then(function(json) {
-          if (json) {
-            var sub = new T.Group();
-            sub.name = 'osm_' + slug;
-            osmGroup.add(sub);
-            var bItems = [];
-            (json.buildings || []).forEach(function(b) {
-              bItems.push({ w: b.w, h: b.h, d: b.d, x: b.x, y: GY + b.h * 0.5, z: b.z });
-            });
-            if (bItems.length) E.addBatched(sub, bItems, E.M(0xd2cab8));
-            var rItems = [];
-            (json.roads || []).forEach(function(rd) {
-              var pts = rd.pts || [];
-              for (var i = 0; i < pts.length - 1; i++) {
-                var x1 = pts[i][0], z1 = pts[i][1], x2 = pts[i + 1][0], z2 = pts[i + 1][1];
-                var len = Math.hypot(x2 - x1, z2 - z1);
-                if (len < 0.5) continue;
-                rItems.push({ w: rd.w || 8, h: 0.1, d: len, x: (x1 + x2) * 0.5, y: GY + 0.05, z: (z1 + z2) * 0.5, ry: Math.atan2(x2 - x1, z2 - z1) });
-              }
-            });
-            if (rItems.length) E.addBatched(sub, rItems, bayMat);
+    // Auto-load real surveyed OpenStreetMap chunks committed under assets/osm/ (ODbL 1.0)
+    var osmStats = { chunks: 0, roads: 0, buildings: 0, busStops: 0, pois: 0, attribution: '© OpenStreetMap contributors (ODbL 1.0)' };
+    var osmPlasterMats = [E.M(0xd9d2c4), E.M(0xcfc2ae), E.M(0xdcc8b8), E.M(0xc8cfd6)];
+    var osmRoadMat = E.M(0x2d323b);
+    var osmStopMat = E.M(0x165a9c);
+
+    fetch('./assets/osm/manifest.json').then(function(r) {
+      if (!r.ok) return null;
+      return r.json();
+    }).then(function(manifest) {
+      var list = (manifest && Array.isArray(manifest.chunks)) ? manifest.chunks : [];
+      list.forEach(function(slug) {
+      fetch('./assets/osm/' + slug + '.json').then(function(r) {
+        if (!r.ok) return null;
+        return r.json();
+      }).then(function(json) {
+        if (!json) return;
+        var sub = new T.Group();
+        sub.name = 'osm_' + slug;
+        osmGroup.add(sub);
+
+        var buckets = [[], [], [], []];
+        var keptBldgs = 0;
+        (json.buildings || []).forEach(function(b, idx) {
+          var bw = Number(b.w) || 8, bd = Number(b.d) || 8, bh = Number(b.h) || 10;
+          var bx = Number(b.x), bz = Number(b.z);
+          if (!Number.isFinite(bx) || !Number.isFinite(bz)) return;
+          // Keep the PCMC elevated metro viaduct, station, concourse & main driving road completely clear!
+          if (Math.abs(bx) < 42 && bz > -85 && bz < 145) return;
+          // Also keep Shaniwar Wada courtyard & front gate approach clear
+          if (Math.abs(bx + 10) < 38 && Math.abs(bz - 480) < 62) return;
+          buckets[idx % 4].push({ w: bw, h: bh, d: bd, x: bx, y: GY + bh * 0.5, z: bz });
+          keptBldgs++;
+        });
+        buckets.forEach(function(arr, bi) {
+          if (arr.length) E.addBatched(sub, arr, osmPlasterMats[bi]);
+        });
+
+        var rItems = [];
+        (json.roads || []).forEach(function(rd) {
+          var pts = rd.pts || [];
+          for (var i = 0; i < pts.length - 1; i++) {
+            var x1 = pts[i][0], z1 = pts[i][1], x2 = pts[i + 1][0], z2 = pts[i + 1][1];
+            var len = Math.hypot(x2 - x1, z2 - z1);
+            if (!Number.isFinite(len) || len < 1.0) continue;
+            var mx = (x1 + x2) * 0.5, mz = (z1 + z2) * 0.5;
+            if (Math.abs(mx) < 26 && mz > -55 && mz < 70) continue;
+            rItems.push({ w: Math.min(16, rd.w || 7), h: 0.08, d: len, x: mx, y: GY + 0.03, z: mz, ry: Math.atan2(x2 - x1, z2 - z1) });
           }
-        }).catch(function() {});
+        });
+        if (rItems.length) E.addBatched(sub, rItems, osmRoadMat);
+
+        var bsItems = [];
+        (json.busStops || []).forEach(function(bs) {
+          if (!Number.isFinite(bs.x) || !Number.isFinite(bs.z)) return;
+          bsItems.push({ w: 2.2, h: 2.5, d: 1.0, x: bs.x, y: GY + 1.25, z: bs.z });
+        });
+        if (bsItems.length) E.addBatched(sub, bsItems, osmStopMat);
+
+        osmStats.chunks++;
+        osmStats.buildings += keptBldgs;
+        osmStats.roads += (json.roads || []).length;
+        osmStats.busStops += (json.busStops || []).length;
+        osmStats.pois += (json.pois || []).length;
+        var stEl = typeof document !== 'undefined' && document.getElementById('osmImportStatus');
+        if (stEl) {
+          stEl.textContent = 'Real OSM active (' + osmStats.chunks + ' chunks · ' + osmStats.roads + ' roads · ' + osmStats.buildings + ' buildings · ' + osmStats.busStops + ' bus stops) · © OpenStreetMap contributors (ODbL 1.0)';
+        }
+      }).catch(function() {});
       });
-    }
+    }).catch(function() {});
 
     return {
       root: root,
       osmGroup: osmGroup,
       busStops: busStops,
       parkings: parkings,
+      osmStats: osmStats,
       importOsmJson: importOsmJson,
       sources: [
-        { name: 'OpenStreetMap', role: 'Roads, buildings, POIs, parking, bus stops (ODbL 1.0)', url: 'https://www.openstreetmap.org' },
-        { name: 'Overpass Turbo', role: 'Extract live Pune & PCMC geographic JSON', url: 'https://overpass-turbo.eu' },
+        { name: 'OpenStreetMap', role: 'Real PCMC, Shivajinagar & Old Pune chunks loaded (ODbL 1.0)', url: 'https://www.openstreetmap.org' },
+        { name: 'Overpass Turbo', role: 'Extract additional Pune & PCMC geographic JSON', url: 'https://overpass-turbo.eu' },
         { name: 'PMRDA', role: 'Metropolitan planning & Ring Rd / Line 3', url: 'https://www.pmrda.gov.in' },
         { name: 'Pune Municipal Corp (PMC)', role: 'Civic wards, DP roads, heritage, parks', url: 'https://www.pmc.gov.in' },
         { name: 'PCMC', role: 'Pimpri-Chinchwad civic GIS & BRT corridors', url: 'https://www.pcmcindia.gov.in' },

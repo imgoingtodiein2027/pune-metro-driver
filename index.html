@@ -3196,21 +3196,24 @@ canvas#c {
           </div>
           <div class="btn-row" id="atlasTabs" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">
             <button class="btn-pill teal" data-atab="zones" type="button">7 Regions</button>
+            <button class="btn-pill" data-atab="localities" type="button">149 Localities</button>
+            <button class="btn-pill" data-atab="categories" type="button">233 Asset Types</button>
             <button class="btn-pill" data-atab="landmarks" type="button">18 Landmarks</button>
             <button class="btn-pill" data-atab="rail" type="button">7 Railway Stns</button>
             <button class="btn-pill" data-atab="shops" type="button">Shops &amp; Nightlife</button>
             <button class="btn-pill" data-atab="roads" type="button">Major Roads</button>
             <button class="btn-pill" data-atab="sources" type="button">OSM &amp; Sources</button>
           </div>
+          <input id="atlasSearchInp" type="text" placeholder="Search any Pune / PCMC locality or business (e.g. Baner, Laxmi Road, Brewery, Hospital)…" style="width:100%;margin-bottom:8px;padding:7px 10px;border-radius:8px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16);font-size:12px" hidden>
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
             <label class="hud-btn accent2" style="cursor:pointer">
               Import OSM JSON
               <input id="osmFileInp" type="file" accept=".json,.geojson" hidden>
             </label>
-            <span id="osmImportStatus" class="muted-text" style="font-size:11px">Procedural Pune+PCMC base active · Drop Overpass Turbo .json to overlay real OSM geometry.</span>
+            <span id="osmImportStatus" class="muted-text" style="font-size:11px">Loading real OpenStreetMap chunks (© OpenStreetMap contributors, ODbL 1.0)…</span>
           </div>
-          <div class="scroll-list atlas-grid" id="atlasList" style="max-height:50vh"></div>
-          <p class="muted-text" style="font-size:11px;margin-top:8px">Streamed procedural open world: walk/sprint seamlessly anywhere across districts with Shift+WASD, or click Travel to jump straight to any region, monument, or railway station.</p>
+          <div class="scroll-list atlas-grid" id="atlasList" style="max-height:46vh"></div>
+          <p class="muted-text" style="font-size:11px;margin-top:8px">Combines real OpenStreetMap roads/buildings/bus stops (PCMC, Shivajinagar, Old Pune) with procedural 149-locality Pune+PCMC open-world hubs, 18 landmarks, and 233 building/business classes.</p>
         </div>
       </div>
 
@@ -4186,7 +4189,14 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
 
     AU.master = c.createGain();
     AU.master.gain.value = 1;
-    AU.master.connect(c.destination);
+    var comp = c.createDynamicsCompressor();
+    comp.threshold.value = -8;
+    comp.knee.value = 18;
+    comp.ratio.value = 4;
+    comp.attack.value = 0.004;
+    comp.release.value = 0.16;
+    AU.master.connect(comp);
+    comp.connect(c.destination);
 
     AU.paGain = c.createGain();
     AU.paGain.gain.value = ANN.on ? 1 : 0;
@@ -4236,11 +4246,15 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     AU.ready = true;
   }
 
-  document.addEventListener('pointerdown', function() { ac(); auInit(); }, { passive: true });
-  document.addEventListener('keydown', function() { ac(); auInit(); }, { passive: true });
+  function unlockAudio() { ac(); auInit(); }
+  document.addEventListener('pointerdown', unlockAudio, { passive: true });
+  document.addEventListener('touchend', unlockAudio, { passive: true });
+  document.addEventListener('click', unlockAudio, { passive: true });
+  document.addEventListener('keydown', unlockAudio, { passive: true });
 
   function auSet(nd, v, t) {
     if (!AU.ready || !nd) return;
+    if (!Number.isFinite(v)) v = 0;
     try { nd.gain.setTargetAtTime(Math.max(0, v), ANN.ctx.currentTime, t == null ? .16 : t); } catch (e) {}
   }
 
@@ -4250,9 +4264,9 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     auSet(AU.rg, dk * (o.rumble || 0) * .36, .12);
     auSet(AU.mg, dk * (o.murmur || 0) * .06, .3);
     try {
-      AU.rf.frequency.setTargetAtTime(o.f || 110, ANN.ctx.currentTime, .2);
-      var spd = o.speed || 0, eff = o.effort || 0;
-      var baseFreq = 115 + Math.min(1, spd / 18) * 340 + (spd > 6 && spd < 12 ? 35 : 0);
+      AU.rf.frequency.setTargetAtTime(Number.isFinite(o.f) ? o.f : 110, ANN.ctx.currentTime, .2);
+      var spd = Number.isFinite(o.speed) ? o.speed : 0, eff = Number.isFinite(o.effort) ? Math.max(0, o.effort) : 0;
+      var baseFreq = 115 + Math.max(0, Math.min(1, spd / 18)) * 340 + (spd > 6 && spd < 12 ? 35 : 0);
       AU.mOsc1.frequency.setTargetAtTime(baseFreq, ANN.ctx.currentTime, .08);
       AU.mOsc2.frequency.setTargetAtTime(baseFreq * 1.98, ANN.ctx.currentTime, .08);
       auSet(AU.mGain, dk * eff * (o.inside ? 0.04 : 0.016), .1);
@@ -4346,16 +4360,37 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
 
   // ---------- Natural Human Voice Selector & Gender-Matched Routing ----------
   var _voices = [];
+  var _voiceWaiters = [];
   function loadVoices() {
-    try { _voices = (speechSynthesis.getVoices() || []).slice(); } catch (e) {}
+    try {
+      var list = (speechSynthesis.getVoices() || []).slice();
+      if (list.length) {
+        _voices = list;
+        if (_voiceWaiters.length) {
+          var q = _voiceWaiters.splice(0);
+          q.forEach(function(cb) { try { cb(); } catch (e) {} });
+        }
+      }
+    } catch (e) {}
+  }
+  function whenVoicesReady(cb, maxWaitMs) {
+    loadVoices();
+    if (_voices.length) { cb(); return; }
+    var fired = false;
+    var go = function() { if (!fired) { fired = true; cb(); } };
+    _voiceWaiters.push(go);
+    setTimeout(go, maxWaitMs || 450);
   }
   if ('speechSynthesis' in window) {
     loadVoices();
-    try { speechSynthesis.onvoiceschanged = loadVoices; } catch (e) {}
+    try {
+      if (speechSynthesis.addEventListener) speechSynthesis.addEventListener('voiceschanged', loadVoices);
+      else speechSynthesis.onvoiceschanged = loadVoices;
+    } catch (e) {}
   }
 
-  var FEMALE_RE = /\b(female|woman|neerja|lekha|veena|aditi|raveena|swara|heera|kalpana|priya|kavya|ananya|samantha|victoria|karen|fiona|moira|tessa|zira|hazel|susan|jenny|aria|sonia|libby|serena|kate|amelie|kathy|alice|sara|emma|amy|joanna|salli|kimberly|kendra|ivy|nicole|nora|ava|allison|nicky)\b/i;
-  var MALE_RE = /\b(male|man|prabhat|rishi|madhur|ravi|hemant|aarav|arjun|kabir|daniel|alex|david|mark|george|ryan|oliver|thomas|arthur|brian|matthew|joey|justin|russell|lee|aaron|fred|jorge|diego|luca|carlos|liam|james)\b/i;
+  var FEMALE_RE = /\b(female|woman|neerja|lekha|veena|aditi|raveena|swara|heera|kalpana|priya|kavya|ananya|isha|meera|dhwani|sapna|neha|pallavi|shruti|swati|kajal|samantha|victoria|karen|fiona|moira|tessa|zira|hazel|susan|jenny|aria|sonia|libby|serena|kate|amelie|kathy|alice|sara|emma|amy|joanna|salli|kimberly|kendra|ivy|nicole|nora|ava|allison|nicky)\b/i;
+  var MALE_RE = /\b(male|man|prabhat|rishi|madhur|ravi|hemant|aarav|arjun|kabir|rehaan|kunal|mohan|niranjan|daniel|alex|david|mark|george|ryan|oliver|thomas|arthur|brian|matthew|joey|justin|russell|lee|aaron|fred|jorge|diego|luca|carlos|liam|james)\b/i;
   var NATURAL_RE = /(natural|neural|online|enhanced|premium|google|siri|microsoft|wavenet|studio)/i;
   var ROBOTIC_RE = /(espeak|mbrola|festival|flite|pico|eloquence)/i;
 
@@ -4374,18 +4409,18 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
 
     if (vl === tl) s += 80;
     else if (vl.indexOf(pre + '-') === 0 || vl === pre) s += 45;
-    else if (tl === 'mr-in' && vl.indexOf('hi') === 0) s += 38; // Hindi neural voices read Marathi Devanagari cleanly
+    else if (tl === 'mr-in' && vl.indexOf('hi') === 0) s += 38;
     else if (vl.indexOf('en') === 0 && pre === 'en') s += 28;
-    else return -999; // Never pick an unrelated language voice
+    else return -999;
 
     if (NATURAL_RE.test(v.name)) s += 120;
     if (ROBOTIC_RE.test(v.name)) s -= 160;
-    if (!v.localService) s += 20; // Cloud/Natural browser voices sound far smoother
+    if (!v.localService) s += 20;
 
     var g = guessGender(v);
     if (gender) {
-      if (g === gender) s += 75;
-      else if (g !== 'unknown') s -= 65;
+      if (g === gender) s += 180;
+      else if (g !== 'unknown') s -= 160;
     }
     return s;
   }
@@ -4395,7 +4430,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     var scored = [];
     for (var i = 0; i < _voices.length; i++) {
       var sc = scoreVoice(_voices[i], lang, gender);
-      if (sc > -100) scored.push({ v: _voices[i], sc: sc });
+      if (sc > -150) scored.push({ v: _voices[i], sc: sc });
     }
     scored.sort(function(a, b) { return b.sc - a.sc; });
     return scored.map(function(x) { return x.v; });
@@ -4419,6 +4454,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
   }
 
   var PAQ = { tok: 0, seq: null, idx: 0, activeSrc: null };
+  var _abCache = {};
   var _chipCb = null;
   function onChipUpdate(cb) { _chipCb = cb; }
   function emitChip() { if (_chipCb) _chipCb(ANN.on, ANN.busy > 0, _ctxState.lineKey); }
@@ -4429,7 +4465,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       try { PAQ.activeSrc.onended = null; PAQ.activeSrc.stop(0); } catch (e) {}
       PAQ.activeSrc = null;
     }
-    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
+    try { if (window.speechSynthesis && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) window.speechSynthesis.cancel(); } catch (e) {}
     ANN.busy = 0;
     emitChip();
   }
@@ -4444,88 +4480,111 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       if (done) done();
     };
     if (!ANN.on || !window.speechSynthesis || !window.SpeechSynthesisUtterance) { fin(); return; }
-    try {
-      loadVoices();
-      if (!_voices.length) { setTimeout(fin, 120); return; }
 
-      // Filter out non-English phrases if the device lacks an Indian/Hindi voice so English voices don't choke on Devanagari!
-      var filtered = list.filter(function(it) {
-        return it.l.indexOf('en') === 0 || hasNativeVoiceFor(it.l);
-      });
-      if (!filtered.length) { fin(); return; }
+    whenVoicesReady(function() {
+      if (myTok !== PAQ.tok) return;
+      try {
+        var filtered = list.filter(function(it) {
+          return it.l.indexOf('en') === 0 || (_voices.length && hasNativeVoiceFor(it.l));
+        });
+        if (!filtered.length) { fin(); return; }
 
-      window.speechSynthesis.cancel();
-      ANN.busy++; emitChip();
+        var needCancel = window.speechSynthesis.speaking || window.speechSynthesis.pending;
+        if (needCancel) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+        ANN.busy++; emitChip();
 
-      var k = _ctxState.lineKey;
-      var p = LPA[k] || {};
-      var paGen = p.paGender || 'female';
-      var idx = 0, doneF = false;
-      var guard = setTimeout(function() { if (!doneF && myTok === PAQ.tok) { doneF = true; fin(); } }, 14000);
-      var finOnce = function() { if (!doneF && myTok === PAQ.tok) { doneF = true; clearTimeout(guard); fin(); } };
+        var k = _ctxState.lineKey;
+        var p = LPA[k] || {};
+        var paGen = p.paGender || 'female';
+        var idx = 0, doneF = false;
+        var guard = setTimeout(function() { if (!doneF && myTok === PAQ.tok) { doneF = true; fin(); } }, 26000);
+        var finOnce = function() { if (!doneF && myTok === PAQ.tok) { doneF = true; clearTimeout(guard); fin(); } };
 
-      function speakNext() {
-        if (doneF || myTok !== PAQ.tok) return;
-        if (idx >= filtered.length) { finOnce(); return; }
-        var it = filtered[idx++];
-        var u = new SpeechSynthesisUtterance(it.t);
-        u.lang = it.l;
-        u.rate = 0.95;
-        u.pitch = paGen === 'male' ? 0.95 : 1.02;
-        u.volume = 0.90;
+        function speakNext() {
+          if (doneF || myTok !== PAQ.tok) return;
+          if (idx >= filtered.length) { finOnce(); return; }
+          var it = filtered[idx++];
+          var u = new SpeechSynthesisUtterance(String(it.t || '').replace(/[…·—]/g, ', '));
+          u.lang = it.l;
+          u.rate = 0.95;
+          u.pitch = paGen === 'male' ? 0.95 : 1.02;
+          u.volume = 0.90;
 
-        var cands = pickRankedVoices(it.l, paGen);
-        if (cands.length) u.voice = cands[0];
+          var cands = pickRankedVoices(it.l, paGen);
+          if (cands.length) u.voice = cands[0];
 
-        u.onend = function() { if (myTok === PAQ.tok) setTimeout(speakNext, 260); };
-        u.onerror = function() { if (myTok === PAQ.tok) setTimeout(speakNext, 120); };
-        window.speechSynthesis.speak(u);
-      }
-      speakNext();
-    } catch (e) { fin(); }
+          u.onend = function() { if (myTok === PAQ.tok) setTimeout(speakNext, 260); };
+          u.onerror = function() { if (myTok === PAQ.tok) setTimeout(speakNext, 120); };
+          window.speechSynthesis.speak(u);
+        }
+        setTimeout(speakNext, needCancel ? 60 : 10);
+      } catch (e) { fin(); }
+    }, 450);
   }
 
-  // Gender-Differentiated Natural NPC Voice Engine (strictly separates female/male voices!)
+  // Gender-Differentiated Natural NPC Voice Engine (strictly separates female/male voices across en-IN/en-GB/en-US!)
   var lastNpcVoiceAt = 0;
   function speakNPC(info) {
     if (!ANN.on || !ANN.npcVoice || ANN.busy > 0 || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
     var now = performance.now();
-    if (now - lastNpcVoiceAt < 6500) return;
+    if (now - lastNpcVoiceAt < 5200) return;
     try {
       if (window.speechSynthesis.speaking || window.speechSynthesis.pending) return;
 
       loadVoices();
-      if (!_voices.length) return;
-
       var gender = info.gender === 'female' ? 'female' : 'male';
       var oppGender = gender === 'female' ? 'male' : 'female';
-      var cands = pickRankedVoices('en-IN', gender);
-      if (!cands.length) cands = pickRankedVoices('en-US', gender);
-      if (!cands.length) return;
+      var cleanTxt = String(info.text || '').replace(/^[^:]{1,22}:\s*/, '').replace(/[…·—]/g, ', ').trim();
+      if (!cleanTxt) return;
 
-      // Prefer voices strictly matching gender, else neutral/unknown, avoiding opposite gender
-      var exact = cands.filter(function(v) { return guessGender(v) === gender; });
-      var safe = exact.length ? exact : cands.filter(function(v) { return guessGender(v) !== oppGender; });
-      var pool = safe.length ? safe : cands;
-      var chosen = pool[Math.abs(info.voiceId || 0) % Math.min(3, pool.length)];
+      var u = new SpeechSynthesisUtterance(cleanTxt);
+      var pitchShift = 0;
 
-      var u = new SpeechSynthesisUtterance(info.text);
-      u.voice = chosen;
-      u.lang = chosen.lang || 'en-IN';
+      if (_voices.length) {
+        var cands = pickRankedVoices('en-IN', gender)
+          .concat(pickRankedVoices('en-GB', gender))
+          .concat(pickRankedVoices('en-US', gender))
+          .concat(pickRankedVoices('en', gender));
+        // Deduplicate by voiceURI/name while preserving rank order
+        var seen = {}, uniq = [];
+        for (var i = 0; i < cands.length; i++) {
+          var key = (cands[i].voiceURI || cands[i].name);
+          if (!seen[key]) { seen[key] = 1; uniq.push(cands[i]); }
+        }
+        var exact = uniq.filter(function(v) { return guessGender(v) === gender; });
+        var safe = exact.length ? exact : uniq.filter(function(v) { return guessGender(v) !== oppGender; });
+        var pool = safe.length ? safe : uniq;
+        if (pool.length) {
+          var chosen = pool[Math.abs(info.voiceId || 0) % Math.min(3, pool.length)];
+          u.voice = chosen;
+          u.lang = chosen.lang || 'en-IN';
+          if (guessGender(chosen) === oppGender) {
+            pitchShift = gender === 'female' ? 0.22 : -0.18;
+          }
+        } else {
+          u.lang = 'en-IN';
+          pitchShift = gender === 'female' ? 0.14 : -0.12;
+        }
+      } else {
+        // Proceed with browser default voice if voices haven't populated asynchronously yet
+        u.lang = 'en-IN';
+        pitchShift = gender === 'female' ? 0.14 : -0.12;
+      }
 
       // Gentle natural vocal register by gender & age
       var isElderly = info.ageGroup === 'elderly';
       var isYouth = info.ageGroup === 'youth';
       var vOff = ((info.voiceId || 0) % 5) * 0.015;
       if (gender === 'female') {
-        u.pitch = isElderly ? 0.96 : (1.03 + vOff);
+        u.pitch = Math.max(0.7, Math.min(1.5, (isElderly ? 0.96 : (1.03 + vOff)) + pitchShift));
         u.rate = isElderly ? 0.89 : (isYouth ? 1.03 : 0.97);
       } else {
-        u.pitch = isElderly ? 0.86 : (0.89 + vOff);
+        u.pitch = Math.max(0.62, Math.min(1.3, (isElderly ? 0.86 : (0.89 + vOff)) + pitchShift));
         u.rate = isElderly ? 0.88 : (isYouth ? 1.02 : 0.96);
       }
 
-      var atten = Math.max(0.24, Math.min(0.62, 0.65 * (1 - (info.dist || 2) / 11)));
+      var d = (typeof info.dist === 'number' && Number.isFinite(info.dist)) ? Math.max(0, info.dist) : 2;
+      var atten = Math.max(0.24, Math.min(0.66, 0.68 * (1 - d / 11)));
       u.volume = atten;
 
       lastNpcVoiceAt = now;
@@ -4533,31 +4592,45 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     } catch (e) {}
   }
 
+  function playDecodedBuffer(tok, buf) {
+    if (tok !== PAQ.tok || !AU.ready || !ANN.ctx || ANN.ctx.state !== 'running') {
+      if (tok === PAQ.tok) setTimeout(function() { paStep(tok); }, 60);
+      return;
+    }
+    var s = ANN.ctx.createBufferSource(); s.buffer = buf;
+    var g = ANN.ctx.createGain(); g.gain.value = 0.92;
+    s.connect(g); g.connect(AU.paSpeakerBus);
+    PAQ.activeSrc = s;
+    ANN.busy++; emitChip();
+    s.onended = function() {
+      if (PAQ.activeSrc === s) PAQ.activeSrc = null;
+      if (tok !== PAQ.tok) return;
+      ANN.busy = Math.max(0, ANN.busy - 1); emitChip();
+      setTimeout(function() { paStep(tok); }, 280);
+    };
+    s.start();
+  }
+
   function paStep(tok) {
     if (tok !== PAQ.tok || !PAQ.seq) return;
     var it = PAQ.seq[PAQ.idx++];
     if (!it) { PAQ.seq = null; return; }
-    if (it.chime) { paChime(it.chime, _ctxState.lineKey); setTimeout(function() { paStep(tok); }, 640); return; }
+    if (it.chime) {
+      paChime(it.chime, _ctxState.lineKey);
+      var waitMs = (it.chime === 'wait') ? 720 : 1100;
+      setTimeout(function() { paStep(tok); }, waitMs);
+      return;
+    }
     if (it.f) {
+      auInit(); var c = ac();
+      if (!c || !AU.ready || c.state !== 'running') { paStep(tok); return; }
+      if (_abCache[it.f]) { playDecodedBuffer(tok, _abCache[it.f]); return; }
       var ab = ANN.on ? fileAB(it.f) : null;
       if (!ab) { paStep(tok); return; }
-      auInit(); var c = ac();
-      if (!c || !AU.ready) { paStep(tok); return; }
       try {
         c.decodeAudioData(ab, function(buf) {
-          if (tok !== PAQ.tok) return;
-          var s = c.createBufferSource(); s.buffer = buf;
-          var g = c.createGain(); g.gain.value = 0.92;
-          s.connect(g); g.connect(AU.paSpeakerBus);
-          PAQ.activeSrc = s;
-          ANN.busy++; emitChip();
-          s.onended = function() {
-            if (PAQ.activeSrc === s) PAQ.activeSrc = null;
-            if (tok !== PAQ.tok) return;
-            ANN.busy = Math.max(0, ANN.busy - 1); emitChip();
-            setTimeout(function() { paStep(tok); }, 280);
-          };
-          s.start();
+          _abCache[it.f] = buf;
+          playDecodedBuffer(tok, buf);
         }, function() { paStep(tok); });
       } catch (e) { paStep(tok); }
       return;
@@ -6245,7 +6318,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     var list = [];
     for (var k in texPool.entries) {
       var e = texPool.entries[k];
-      if (e.tex) list.push(e);
+      if (e.tex && !e.staticRef) list.push(e);
     }
     list.sort(function(a, b) {
       // Evict lowest priority first, then oldest LRU timestamp
@@ -6393,7 +6466,9 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     uFirst:   { value: 1.0 },
     uNear:    { value: 0.14 },
     uFar:     { value: 2800.0 },
-    uVig:     { value: 0.0 }
+    uVig:     { value: 0.0 },
+    uExposure:{ value: 1.07 },
+    uOutput:  { value: 0.0 }
   };
 
   var postMat = new T.ShaderMaterial({
@@ -6512,6 +6587,12 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       '    vec2 dv = vUv - 0.5;',
       '    col *= 1.0 - dot(dv, dv) * uVig;',
       '  }',
+      '  // ACES filmic tone mapping + sRGB encoding when rendering post-process directly to screen (balanced/high)',
+      '  if (uOutput > 0.5) {',
+      '    col *= uExposure;',
+      '    col = clamp((col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14), 0.0, 1.0);',
+      '    col = pow(col, vec3(1.0 / 2.2));',
+      '  }',
       '  gl_FragColor = vec4(col, 1.0);',
       '}'
     ].join('\n')
@@ -6541,7 +6622,8 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     }
     var rw = Math.max(64, Math.min(maxTexSize, Math.floor(w)));
     var rh = Math.max(64, Math.min(maxTexSize, Math.floor(h)));
-    if (rtScene && rtScene.width === rw && rtScene.height === rh) return;
+    var needHist = p.aaMode >= 2;
+    if (rtScene && rtScene.width === rw && rtScene.height === rh && (!!rtHistA === needHist)) return;
     disposeRTs();
     try {
       var opts = {
@@ -6557,7 +6639,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         dt.type = T.UnsignedShortType;
         rtScene.depthTexture = dt;
       }
-      if (p.aaMode >= 2) {
+      if (needHist) {
         var ho = { minFilter: T.LinearFilter, magFilter: T.LinearFilter, format: T.RGBAFormat, depthBuffer: false, stencilBuffer: false };
         rtHistA = new T.WebGLRenderTarget(rw, rh, ho);
         rtHistB = new T.WebGLRenderTarget(rw, rh, ho);
@@ -6597,6 +6679,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
   }
 
   function resize() {
+    if (!shell) return;
     var r = shell.getBoundingClientRect();
     var eff = computeEffectiveParams();
     var w = Math.max(1, r.width);
@@ -6616,6 +6699,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     if (sz <= 0) {
       sun.castShadow = false;
       R.shadowMap.enabled = false;
+      if (sun.shadow && sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
       return;
     }
     sun.castShadow = true;
@@ -6633,6 +6717,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     vramState.scalerLevel = 0;
     vramState.scaledNote = '';
     vramState.slowStreak = 0;
+    vramState.upStreak = 0;
     var eff = computeEffectiveParams();
     var p = eff.p;
     R.toneMappingExposure = p.exposure;
@@ -6652,6 +6737,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     vramState.manualBudgetMB = Number(mb) || 0;
     vramState.scalerLevel = 0;
     vramState.scaledNote = '';
+    vramState.upStreak = 0;
     var eff = computeEffectiveParams();
     applyShadowSize(eff.effShadow);
     resize();
@@ -6663,27 +6749,30 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
 
     var info = R.info || {};
     var mem = info.memory || {};
-    // Heuristic GPU memory estimate (Three.js r128 exposes object counts, not raw GPU bytes)
     var geomEst = ((mem.geometries || 0) * 0.12);
     var rawTexEst = Math.max(vramState.texPoolMB, (mem.textures || 0) * 0.45);
-    var totalMB = geomEst + rawTexEst + vramState.shadowMB + vramState.fboMB + 6.0; // +6MB base shaders/PMREM
+    var totalMB = geomEst + rawTexEst + vramState.shadowMB + vramState.fboMB + 6.0;
     vramState.geomMB = +geomEst.toFixed(1);
     vramState.usedMB = +totalMB.toFixed(1);
     vramState.budgetMB = getActiveBudgetMB();
 
-    // Auto-scale DOWN if exceeding 88% of VRAM budget (prevents WebGL OOM crash on Ultra/Cinematic!)
     var changed = false;
     if (totalMB > vramState.budgetMB * 0.88 && vramState.scalerLevel < 3) {
       vramState.scalerLevel++;
+      vramState.upStreak = 0;
       vramState.scaledNote = 'VRAM auto-scale L' + vramState.scalerLevel;
       changed = true;
-    } else if (totalMB < vramState.budgetMB * 0.58 && vramState.scalerLevel > 0 && fps > 40) {
-      vramState.scalerLevel--;
-      vramState.scaledNote = vramState.scalerLevel ? ('VRAM auto-scale L' + vramState.scalerLevel) : '';
-      changed = true;
+    } else if (totalMB < vramState.budgetMB * 0.42 && vramState.scalerLevel > 0 && fps > 50) {
+      vramState.upStreak = (vramState.upStreak || 0) + 1;
+      if (vramState.upStreak >= 4) {
+        vramState.scalerLevel--;
+        vramState.upStreak = 0;
+        vramState.scaledNote = vramState.scalerLevel ? ('VRAM auto-scale L' + vramState.scalerLevel) : '';
+        changed = true;
+      }
     } else if (fps < 18 && (quality === 'cinematic' || quality === 'ultra')) {
+      vramState.upStreak = 0;
       vramState.slowStreak++;
-      // Only downshift after sustained slow frames (prevents knee-jerk drop during tab switch or load spike)
       if (vramState.slowStreak >= 6 && vramState.scalerLevel < 2 && !/swiftshader|llvmpipe/i.test(_gpuName)) {
         vramState.scalerLevel++;
         vramState.scaledNote = 'FPS auto-scale L' + vramState.scalerLevel;
@@ -6691,6 +6780,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         changed = true;
       }
     } else {
+      vramState.upStreak = 0;
       vramState.slowStreak = Math.max(0, vramState.slowStreak - 1);
     }
 
@@ -6720,6 +6810,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       _sceneCalls = (R.info.render && R.info.render.calls) || 0;
       _sceneTris = (R.info.render && R.info.render.triangles) || 0;
 
+      var useTaa = !!(rtHistA && rtHistB && p.aaMode >= 2);
       postUniforms.tColor.value = rtScene.texture;
       postUniforms.tDepth.value = rtScene.depthTexture || null;
       postUniforms.uHasDepth.value = rtScene.depthTexture ? 1.0 : 0.0;
@@ -6729,8 +6820,10 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       postUniforms.uFirst.value = _firstPostFrame ? 1.0 : 0.0;
       postUniforms.uNear.value = cam.near;
       postUniforms.uFar.value = cam.far;
+      if (postUniforms.uExposure) postUniforms.uExposure.value = R.toneMappingExposure;
+      if (postUniforms.uOutput) postUniforms.uOutput.value = useTaa ? 0.0 : 1.0;
 
-      if (rtHistA && rtHistB && p.aaMode >= 2) {
+      if (useTaa) {
         var readH = histIdx === 0 ? rtHistA : rtHistB;
         var writeH = histIdx === 0 ? rtHistB : rtHistA;
         postUniforms.tHistory.value = readH.texture;
@@ -6746,7 +6839,6 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         R.render(postScene, postCam);
       }
     } catch (_) {
-      postOk = false;
       disposeRTs();
       vramState.fboMB = 0;
       R.setRenderTarget(null);
@@ -7605,31 +7697,173 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     female: { gender: 'female', skin: '#e6bfa0', top: '#1d2b44', bottom: '#27466e', hair: '#3f2a1d', shoe: '#f2f3f5', fullSleeve: false, scale: 0.945 }
   };
 
+  // 4 Distinct Realistic Male NPC Body Archetypes (inspired by user body-build references; original Pune clothing, zero copyrighted logos/costumes)
+  var BODY_ARCHETYPES = {
+    athletic_jacket: {
+      id: 'athletic_jacket',
+      label: 'Athletic Casual',
+      scale: 1.015,
+      shoulderX: 0.188,
+      hipX: 0.084,
+      torsoBaseX: 1.03,
+      torsoBaseZ: 0.68,
+      torsoPts: [[0,0],[0.140,0],[0.138,0.16],[0.172,0.38],[0.186,0.49],[0.138,0.555],[0.058,0.59],[0,0.60]],
+      thighScale: 1.08,
+      shinScale: 1.05,
+      armScale: 1.12,
+      foreScale: 1.10,
+      fullSleeve: true,
+      hairStyle: 'swept_quiff',
+      jacketPalette: [['#6d1f2a','#a8afb5','#212a3a'], ['#28413a','#cbd2d6','#20252d'], ['#31394d','#c2c6ca','#1f2430'], ['#5c3224','#b9bfc4','#222833']],
+      shoeColor: '#24272e'
+    },
+    muscular_v_taper: {
+      id: 'muscular_v_taper',
+      label: 'Muscular V-Taper',
+      scale: 1.045,
+      shoulderX: 0.212,
+      hipX: 0.086,
+      torsoBaseX: 1.06,
+      torsoBaseZ: 0.72,
+      torsoPts: [[0,0],[0.130,0],[0.128,0.14],[0.184,0.37],[0.208,0.485],[0.156,0.558],[0.068,0.60],[0,0.61]],
+      thighScale: 1.24,
+      shinScale: 1.18,
+      armScale: 1.32,
+      foreScale: 1.22,
+      fullSleeve: false,
+      hairStyle: 'athletic_fade',
+      athPalette: [['#19202e','#d95f2e','#161a24'], ['#1e262e','#2f80ed','#1b1f26'], ['#281d22','#e05252','#1a1c22'], ['#1f2a24','#4aa96c','#181d1c']],
+      shoeColor: '#1f2430'
+    },
+    slim_commuter: {
+      id: 'slim_commuter',
+      label: 'Tall Slim Commuter',
+      scale: 1.03,
+      shoulderX: 0.172,
+      hipX: 0.078,
+      torsoBaseX: 0.96,
+      torsoBaseZ: 0.61,
+      torsoPts: [[0,0],[0.132,0],[0.126,0.16],[0.150,0.38],[0.164,0.49],[0.120,0.555],[0.052,0.59],[0,0.60]],
+      thighScale: 0.94,
+      shinScale: 0.92,
+      armScale: 0.92,
+      foreScale: 0.92,
+      fullSleeve: true,
+      hairStyle: 'side_part',
+      commuterPalette: [['#efeae0','#242e3d','#968670'], ['#dce6f2','#1e2633','#5a5f66'], ['#eceef0','#2b3038','#8c7b66']],
+      shoeColor: '#1c1e22'
+    },
+    lean_youth: {
+      id: 'lean_youth',
+      label: 'Lean Youth Casual',
+      scale: 0.955,
+      shoulderX: 0.160,
+      hipX: 0.074,
+      torsoBaseX: 0.93,
+      torsoBaseZ: 0.59,
+      torsoPts: [[0,0],[0.124,0],[0.118,0.16],[0.138,0.38],[0.152,0.49],[0.112,0.555],[0.049,0.59],[0,0.60]],
+      thighScale: 0.88,
+      shinScale: 0.86,
+      armScale: 0.86,
+      foreScale: 0.86,
+      fullSleeve: false,
+      hairStyle: 'tousled',
+      youthPalette: [['#9c292b','#294b7a','#c99c38'], ['#2b5c54','#38485c','#c49a5c'], ['#b44a2a','#2c3f58','#b5a684'], ['#344e75','#424b59','#c89b3b']],
+      shoeColor: '#5c3c24'
+    }
+  };
+  var ARCH_KEYS = ['athletic_jacket', 'muscular_v_taper', 'slim_commuter', 'lean_youth'];
+
+  function pickMaleArch(n, tp) {
+    if (tp === D.NPC_TYPES.student) return (n % 2 === 0) ? BODY_ARCHETYPES.lean_youth : BODY_ARCHETYPES.athletic_jacket;
+    if (tp === D.NPC_TYPES.office) return (n % 3 === 0) ? BODY_ARCHETYPES.muscular_v_taper : (n % 3 === 1 ? BODY_ARCHETYPES.slim_commuter : BODY_ARCHETYPES.athletic_jacket);
+    return BODY_ARCHETYPES[ARCH_KEYS[Math.abs(n) % ARCH_KEYS.length]];
+  }
+
+  function makeHandGeo() {
+    return geo('hand_anat_v4', function() {
+      var g = new T.SphereGeometry(0.036, 10, 8);
+      g.scale(0.54, 1.48, 0.92);
+      var a = g.attributes.position;
+      for (var i = 0; i < a.count; i++) {
+        var x = a.getX(i), y = a.getY(i), z = a.getZ(i);
+        // Taper fingers slightly toward tip, broaden palm slightly toward knuckle base
+        var f = y < -0.01 ? 0.88 + (y + 0.05) * 1.6 : 1.0;
+        a.setXYZ(i, x * (y < -0.025 ? 0.85 : 1.0), y, z * Math.max(0.68, f));
+      }
+      g.computeVertexNormals();
+      return g;
+    });
+  }
+
+  function makeShoeGeo() {
+    return geo('shoe_anat_v4', function() {
+      var g = new T.SphereGeometry(0.054, 12, 8);
+      g.scale(0.92, 0.68, 2.28);
+      var a = g.attributes.position;
+      for (var i = 0; i < a.count; i++) {
+        var x = a.getX(i), y = a.getY(i), z = a.getZ(i);
+        if (y < -0.018) y = -0.032; // flat outsole gripping ground
+        if (z < -0.03 && y > 0) y *= 0.82; // heel counter slope
+        if (z > 0.05) { x *= 0.92; y = Math.min(y, 0.012); } // sleek rounded toe box
+        a.setXYZ(i, x, y, z);
+      }
+      g.computeVertexNormals();
+      return g;
+    });
+  }
+
   var HAIR_COLORS = ['#1d1612', '#38261a', '#4e3524', '#271e18'];
 
-  function person(p, x, y, z, n, type, playerPreset, isSeated) {
+  function person(p, x, y, z, n, type, playerPreset, isSeated, forcedArch) {
     var s = D.PASSENGER_STYLES[n % D.PASSENGER_STYLES.length];
     var tp = type || null;
     var pal = tp ? tp.pal[Math.floor(D.hashSeed(n * 4.7) * tp.pal.length) % tp.pal.length] : null;
-    var topCol = playerPreset ? playerPreset.top : (pal ? pal[0] : s.top);
-    var lowCol = playerPreset ? playerPreset.bottom : (pal ? pal[1] : s.bottom);
-    // Melanin variation seeded naturally across every NPC (and customizable for player!)
-    var tone = playerPreset ? findTone(playerPreset.skin) : MELANIN_TONES[Math.floor(D.hashSeed(n * 6.31 + 1.4) * MELANIN_TONES.length) % MELANIN_TONES.length];
-    var skinCol = tone.hex;
-    var shoeCol = playerPreset ? playerPreset.shoe : (s.shoe || '#26282e');
-    var top = clothMat(topCol);
-    var low = denimMat(lowCol);
-    var sk = skinMat(tone);
     var isElderly = !playerPreset && tp === D.NPC_TYPES.elderly;
-    var hairCol = playerPreset ? playerPreset.hair : (isElderly || (n % 9 === 0) ? '#6e6a64' : HAIR_COLORS[n % HAIR_COLORS.length]);
-    var hair = E.M(hairCol, { pbr: true, metal: 0.04, rough: 0.88, env: 0.15 });
 
     var woman = playerPreset
       ? (playerPreset.gender === 'female')
-      : (tp ? (tp === D.NPC_TYPES.shopper || tp === D.NPC_TYPES.elderly ? D.hashSeed(n * 2.71) > 0.42 : D.hashSeed(n * 1.93) > 0.52) : !!s.w);
+      : (tp && tp.gender ? (tp.gender === 'female') : (forcedArch ? false : (tp ? (tp === D.NPC_TYPES.shopper || tp === D.NPC_TYPES.elderly ? D.hashSeed(n * 2.71) > 0.42 : D.hashSeed(n * 1.93) > 0.56) : !!s.w)));
 
-    var fullSleeve = playerPreset ? !!playerPreset.fullSleeve : (D.hashSeed(n * 3.17) > 0.42);
-    var irisHex = IRIS_COLORS[Math.floor(D.hashSeed(n * 9.13) * IRIS_COLORS.length) % IRIS_COLORS.length];
+    var arch = null;
+    if (!playerPreset && !woman && !isElderly) {
+      arch = (forcedArch && BODY_ARCHETYPES[forcedArch]) ? BODY_ARCHETYPES[forcedArch] : pickMaleArch(n, tp);
+    }
+
+    var topCol = playerPreset ? playerPreset.top : (pal ? pal[0] : s.top);
+    var lowCol = playerPreset ? playerPreset.bottom : (pal ? pal[1] : s.bottom);
+    var accentCol = '#c8ccd0';
+    var drapeCol = '#968670';
+    if (arch) {
+      var pIdx = Math.abs(n) % (arch.jacketPalette ? arch.jacketPalette.length : arch.athPalette ? arch.athPalette.length : arch.commuterPalette ? arch.commuterPalette.length : arch.youthPalette.length);
+      if (arch.id === 'athletic_jacket') {
+        var jp = arch.jacketPalette[pIdx];
+        topCol = jp[0]; accentCol = jp[1]; lowCol = jp[2];
+      } else if (arch.id === 'muscular_v_taper') {
+        var ap = arch.athPalette[pIdx];
+        topCol = ap[0]; accentCol = ap[1]; lowCol = ap[2];
+      } else if (arch.id === 'slim_commuter') {
+        var cp = arch.commuterPalette[pIdx];
+        topCol = cp[0]; lowCol = cp[1]; drapeCol = cp[2];
+      } else if (arch.id === 'lean_youth') {
+        var yp = arch.youthPalette[pIdx];
+        topCol = yp[0]; lowCol = yp[1]; accentCol = yp[2];
+      }
+    }
+
+    // Melanin variation seeded naturally across every NPC (and customizable for player!)
+    var tone = playerPreset ? findTone(playerPreset.skin) : MELANIN_TONES[Math.floor(D.hashSeed(n * 6.31 + 1.4) * MELANIN_TONES.length) % MELANIN_TONES.length];
+    var shoeCol = playerPreset ? playerPreset.shoe : (arch ? arch.shoeColor : (s.shoe || '#26282e'));
+    var top = clothMat(topCol);
+    var low = denimMat(lowCol);
+    var sk = skinMat(tone);
+    var hairCol = playerPreset ? playerPreset.hair : (isElderly || (n % 9 === 0 && !arch) ? '#6e6a64' : HAIR_COLORS[n % HAIR_COLORS.length]);
+    var hair = E.M(hairCol, { pbr: true, metal: 0.04, rough: 0.86, env: 0.16 });
+    var darkLeather = E.M('#1b1d22', { pbr: true, metal: 0.12, rough: 0.42 });
+    var brassMat = E.M('#c9a24b', { pbr: true, metal: 0.82, rough: 0.28 });
+    var silverMat = E.M('#b8c0c8', { pbr: true, metal: 0.85, rough: 0.24 });
+
+    var fullSleeve = playerPreset ? !!playerPreset.fullSleeve : (arch ? !!arch.fullSleeve : (D.hashSeed(n * 3.17) > 0.42));
 
     var lod = new T.LOD();
     var g = new T.Group();
@@ -7638,31 +7872,90 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     var pelvis = joint(g, 0, 0.900);
     var spine = joint(pelvis, 0, 0);
 
-    // Sleek Anatomical Torso
-    var torsoKey = woman ? 'torso_f_v3' : 'torso_m_v3';
-    var torsoPts = woman
+    // Sculpted Anatomical Torso (distinct silhouette per archetype!)
+    var torsoKey = arch ? ('torso_' + arch.id + '_v4') : (woman ? 'torso_f_v3' : 'torso_m_v3');
+    var torsoPts = arch ? arch.torsoPts : (woman
       ? [[0,0],[0.132,0],[0.122,0.13],[0.115,0.25],[0.148,0.40],[0.155,0.49],[0.115,0.55],[0.052,0.58],[0,0.59]]
-      : [[0,0],[0.142,0],[0.138,0.16],[0.160,0.38],[0.172,0.49],[0.128,0.555],[0.056,0.59],[0,0.60]];
-    var torsoBaseZ = woman ? 0.61 : 0.65;
-    var torso = msh(spine, lathe(torsoKey, torsoPts), top, 0, -0.01, 0);
-    torso.scale.set(1.0, 1.0, torsoBaseZ);
+      : [[0,0],[0.142,0],[0.138,0.16],[0.160,0.38],[0.172,0.49],[0.128,0.555],[0.056,0.59],[0,0.60]]);
+    var torsoBaseX = arch ? arch.torsoBaseX : 1.0;
+    var torsoBaseZ = arch ? arch.torsoBaseZ : (woman ? 0.61 : 0.65);
+    var torso = msh(spine, lathe(torsoKey, torsoPts, 16), top, 0, -0.01, 0);
+    torso.scale.set(torsoBaseX, 1.0, torsoBaseZ);
 
-    // Crew-neck collar rim + natural SSS neck
-    msh(spine, lathe('neck_v3', [[0.046,0],[0.042,0.115]]), sk, 0, 0.565, 0);
+    // Archetype Layered Clothing Details on Torso (zero copyrighted logos!)
+    if (arch && arch.id === 'athletic_jacket') {
+      // Inner grey crew tee peeking cleanly down center open zipper (tilted to follow chest curve!)
+      var teeMat = clothMat(accentCol);
+      var innerTee = msh(spine, geo('arch_jk_tee', function() { return new T.BoxGeometry(0.112, 0.49, 0.036); }), teeMat, 0, 0.26, 0.106);
+      innerTee.rotation.x = -0.075;
+      // Folded bomber collar & front open lapels + silver zipper tracks
+      [-1, 1].forEach(function(side) {
+        var lapel = msh(spine, geo('arch_jk_lapel', function() { return new T.BoxGeometry(0.036, 0.48, 0.026); }), top, side * 0.068, 0.265, 0.116);
+        lapel.rotation.set(-0.075, 0, side * -0.04);
+        var zip = msh(spine, geo('arch_jk_zip', function() { return new T.BoxGeometry(0.009, 0.46, 0.012); }), silverMat, side * 0.052, 0.26, 0.126);
+        zip.rotation.x = -0.075;
+        var colFlap = msh(spine, geo('arch_jk_col', function() { return new T.BoxGeometry(0.074, 0.048, 0.026); }), top, side * 0.058, 0.535, 0.078);
+        colFlap.rotation.set(0.28, side * 0.35, side * -0.25);
+      });
+      // Ribbed bottom hem band + black belt with warm brass buckle
+      var ribMat = E.M('#1f1216', { pbr: true, rough: 0.9 });
+      msh(spine, geo('arch_jk_hem', function() { return new T.CylinderGeometry(0.146, 0.144, 0.042, 14); }), ribMat, 0, 0.012, 0).scale.set(torsoBaseX * 0.99, 1, torsoBaseZ * 1.01);
+      msh(pelvis, geo('arch_belt', function() { return new T.CylinderGeometry(0.143, 0.143, 0.034, 14); }), darkLeather, 0, 0.002, 0).scale.set(1.01, 1, 0.69);
+      msh(pelvis, geo('arch_buckle', function() { return new T.BoxGeometry(0.044, 0.032, 0.014); }), brassMat, 0, 0.002, 0.099);
+    } else if (arch && arch.id === 'muscular_v_taper') {
+      // Sculpted athletic pectoral plates + shoulder/chest performance seam piping (neutral sports apparel!)
+      var trimMat = E.M(accentCol, { pbr: true, metal: 0.15, rough: 0.45 });
+      [-1, 1].forEach(function(side) {
+        var pec = msh(spine, geo('arch_pec', function() { return new T.SphereGeometry(0.092, 12, 8); }), top, side * 0.082, 0.405, 0.094);
+        pec.scale.set(1.06, 0.68, 0.72);
+        // Diagonal subtle sports compression piping on chest/shoulder
+        var pipe = msh(spine, geo('arch_pipe', function() { return new T.BoxGeometry(0.142, 0.018, 0.022); }), trimMat, side * 0.104, 0.468, 0.114);
+        pipe.rotation.z = side * -0.32;
+        pipe.rotation.y = side * -0.35;
+      });
+      // Center athletic chevron / tapered waist seam + joggers waistband
+      msh(spine, geo('arch_belt_ath', function() { return new T.CylinderGeometry(0.134, 0.134, 0.030, 14); }), trimMat, 0, 0.010, 0).scale.set(1.03, 1, 0.71);
+    } else if (arch && arch.id === 'slim_commuter') {
+      // Crisp button-down dress shirt spread collar + placket + tiny pocket pen + leather belt
+      [-1, 1].forEach(function(side) {
+        var scFlap = msh(spine, geo('arch_scol', function() { return new T.BoxGeometry(0.064, 0.044, 0.022); }), top, side * 0.048, 0.545, 0.072);
+        scFlap.rotation.set(0.32, side * 0.28, side * -0.26);
+      });
+      var plk = msh(spine, geo('arch_placket', function() { return new T.BoxGeometry(0.024, 0.49, 0.016); }), clothMat('#e2ddd2'), 0, 0.275, 0.093);
+      plk.rotation.x = -0.055;
+      for (var bt = 0; bt < 4; bt++) {
+        msh(spine, geo('arch_btn', function() { return new T.SphereGeometry(0.0055, 6, 5); }), silverMat, 0, 0.14 + bt * 0.105, 0.095 + bt * 0.004);
+      }
+      // Tailored trouser belt + matte silver buckle + pocket pen
+      msh(pelvis, geo('arch_belt_cm', function() { return new T.CylinderGeometry(0.135, 0.135, 0.032, 14); }), darkLeather, 0, 0.004, 0).scale.set(0.97, 1, 0.62);
+      msh(pelvis, geo('arch_buckle_cm', function() { return new T.BoxGeometry(0.038, 0.028, 0.012); }), silverMat, 0, 0.004, 0.088);
+      msh(spine, geo('arch_pen', function() { return new T.CylinderGeometry(0.004, 0.004, 0.048, 6); }), brassMat, 0.068, 0.39, 0.100);
+    } else if (arch && arch.id === 'lean_youth') {
+      // Open casual short-sleeve camp shirt revealing warm chest V + ochre cloth waist sash
+      var vChest = msh(spine, geo('arch_open_v', function() { return new T.BoxGeometry(0.072, 0.42, 0.036); }), sk, 0, 0.295, 0.076);
+      vChest.rotation.x = -0.055;
+      [-1, 1].forEach(function(side) {
+        var shirtLap = msh(spine, geo('arch_ylap', function() { return new T.BoxGeometry(0.032, 0.46, 0.022); }), top, side * 0.050, 0.255, 0.088);
+        shirtLap.rotation.set(-0.055, 0, side * -0.05);
+        msh(spine, geo('arch_ybtn', function() { return new T.SphereGeometry(0.0055, 6, 5); }), brassMat, side * 0.042, 0.18, 0.098);
+      });
+      var sashMat = clothMat(accentCol);
+      msh(pelvis, geo('arch_sash', function() { return new T.CylinderGeometry(0.132, 0.132, 0.048, 12); }), sashMat, 0, 0.008, 0).scale.set(0.96, 1, 0.62);
+      msh(pelvis, geo('arch_sash_knot', function() { return new T.BoxGeometry(0.028, 0.11, 0.022); }), sashMat, -0.052, -0.045, 0.082).rotation.z = 0.22;
+    }
+
+    // Neck (thicker muscular traps on athletic/muscular builds!)
+    var neckTop = arch && arch.id === 'muscular_v_taper' ? 0.058 : 0.042;
+    var neckBot = arch && arch.id === 'muscular_v_taper' ? 0.068 : 0.046;
+    msh(spine, lathe(arch && arch.id === 'muscular_v_taper' ? 'neck_musc_v4' : 'neck_v3', [[neckBot,0],[neckTop,0.118]]), sk, 0, 0.562, 0);
     var hM = msh(spine, headGeo(), faceMat(tone, hairCol, woman, n), 0, 0.735, 0);
 
-    // Subtle 3D glossy corneal reflection domes right over the crisp painted eyes (zero cheek clipping!)
+    // Subtle 3D glossy corneal reflection domes right over crisp painted eyes
     var eyeGeo = geo('cornea_cap_v2', function() { return new T.SphereGeometry(0.0118, 12, 10); });
     var lidGeo = geo('eyelid_v1', function() { return new T.SphereGeometry(0.0124, 10, 8); });
     var corneaMat = mats.cornea_v2 || (mats.cornea_v2 = new T.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.02,
-      metalness: 0.08,
-      transparent: true,
-      opacity: 0.14,
-      depthWrite: false,
-      envMap: E.getEnvMap(),
-      envMapIntensity: 2.2
+      color: 0xffffff, roughness: 0.02, metalness: 0.08, transparent: true, opacity: 0.14,
+      depthWrite: false, envMap: E.getEnvMap(), envMapIntensity: 2.2
     }));
     var asymY = (D.hashSeed(n * 4.3) - 0.5) * 0.0014;
     var eyes = [];
@@ -7673,7 +7966,6 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       eyMesh.scale.set(1.12, 0.62, 0.45);
       eyes.push(eyMesh);
 
-      // Skin-matched SSS upper-dominant blink eyelid (hidden when open -> zero rest distortion!)
       var lid = msh(hM, lidGeo, sk, side * 0.0285, eyY, 0.1002);
       lid.scale.set(1.16, 0.01, 0.50);
       lid.visible = false;
@@ -7688,7 +7980,28 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       ear.scale.set(0.45, 0.95, 0.65);
     });
 
-    // Sculpted Natural Hair hugging skull tightly (parented to head pivot hM, zero gap above brow!)
+    // Subtle 3D animated inner-mouth cavity for speech syllable lip-sync (hidden at rest!)
+    var hasMask = arch && arch.id === 'slim_commuter' && (n % 2 === 1);
+    var mouthMesh = null;
+    if (!hasMask) {
+      var mMat = mats.mouth_cav || (mats.mouth_cav = new T.MeshBasicMaterial({ color: 0x3b1818 }));
+      mouthMesh = msh(hM, geo('mouth_cav_v1', function() { return new T.SphereGeometry(0.016, 10, 8); }), mMat, 0, -0.036, 0.106);
+      mouthMesh.scale.set(1.05, 0.08, 0.25);
+      mouthMesh.visible = false;
+    }
+
+    // Protective Cloth Face Mask for Slim Commuters (authentic Pune urban commuter look!)
+    if (hasMask) {
+      var maskMat = E.M('#1e2228', { pbr: true, rough: 0.88 });
+      var mk = msh(hM, geo('face_mask_v4', function() { return new T.CylinderGeometry(0.094, 0.072, 0.078, 12, 1, false, -0.95, 1.9); }), maskMat, 0, -0.036, 0.026);
+      mk.scale.set(0.95, 1.0, 1.12);
+      [-1, 1].forEach(function(ek) {
+        var strap = msh(hM, geo('mask_strap', function() { return new T.BoxGeometry(0.006, 0.008, 0.095); }), maskMat, ek * 0.092, -0.018, 0.034);
+        strap.rotation.y = ek * 0.25;
+      });
+    }
+
+    // Sculpted Natural Hair hugging skull tightly per archetype!
     var hairCrown = msh(hM, geo('hcrown_v4', function() {
       return new T.SphereGeometry(0.118, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.46);
     }), hair, 0, -0.003, -0.010);
@@ -7697,46 +8010,101 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
 
     if (woman) {
       msh(hM, lathe('ponytail_v3', [[0,0],[0.016,0.02],[0.028,0.12],[0.032,0.22],[0.018,0.29],[0,0.31]]), hair, 0, -0.315, -0.105).rotation.x = -0.16;
+    } else if (arch && arch.hairStyle === 'swept_quiff') {
+      var qMain = msh(hM, geo('h_quiff_m', function() { return new T.SphereGeometry(0.092, 12, 8); }), hair, 0.008, 0.092, 0.022);
+      qMain.scale.set(0.96, 0.48, 1.18); qMain.rotation.set(-0.22, 0.14, -0.12);
+      var qSide = msh(hM, geo('h_quiff_s', function() { return new T.SphereGeometry(0.068, 10, 7); }), hair, -0.032, 0.078, 0.044);
+      qSide.scale.set(0.75, 0.36, 0.92); qSide.rotation.set(0.12, -0.25, 0.28);
+    } else if (arch && arch.hairStyle === 'athletic_fade') {
+      var crop = msh(hM, geo('h_fade_top', function() { return new T.SphereGeometry(0.088, 12, 8); }), hair, 0, 0.080, 0.004);
+      crop.scale.set(0.88, 0.34, 1.02);
+    } else if (arch && arch.hairStyle === 'side_part') {
+      [-1, 1].forEach(function(side) {
+        var lock = msh(hM, geo('h_part_l', function() { return new T.SphereGeometry(0.072, 10, 7); }), hair, side * 0.042, 0.074, 0.036);
+        lock.scale.set(0.78, 0.40, 0.96); lock.rotation.set(0.18, side * 0.22, side * -0.26);
+      });
+    } else if (arch && arch.hairStyle === 'tousled') {
+      var tuftG = geo('h_tuft', function() { return new T.ConeGeometry(0.032, 0.088, 6); });
+      [[0,0.115,0.03,-0.5,0,0], [-0.048,0.095,0.035,-0.3,0.4,0.6], [0.052,0.092,0.03,-0.3,-0.4,-0.6],
+       [0,0.092,-0.075,1.0,0,0], [-0.058,0.068,-0.055,0.6,0.5,0.85], [0.058,0.068,-0.055,0.6,-0.5,-0.85]].forEach(function(tp2) {
+        var tf = msh(hM, tuftG, hair, tp2[0], tp2[1], tp2[2]);
+        tf.rotation.set(tp2[3], tp2[4], tp2[5]);
+      });
     } else {
       var topWave = msh(hM, geo('mwave_v4', function() { return new T.SphereGeometry(0.090, 12, 8); }), hair, 0, 0.079, 0.006);
       topWave.scale.set(0.92, 0.42, 1.08);
     }
 
-    // Seamless Tucked Joints & Tapered Denim/Casual Limbs
-    var shoulderX = woman ? 0.156 : 0.175;
+    // Seamless Tucked Joints, Rounded Deltoid Caps & Anatomically Tapered Limbs
+    var shoulderX = arch ? arch.shoulderX : (woman ? 0.156 : 0.175);
+    var hipX = arch ? arch.hipX : (woman ? 0.078 : 0.082);
+    var tSc = arch ? arch.thighScale : 1.0;
+    var sSc = arch ? arch.shinScale : 1.0;
+    var aSc = arch ? arch.armScale : 1.0;
+    var fSc = arch ? arch.foreScale : 1.0;
+    var isShorts = arch && arch.id === 'lean_youth';
     var sleeveKey = fullSleeve ? 'up_long_v3' : 'up_short_v3';
     var sleevePts = fullSleeve
-      ? [[0,-0.275],[0.036,-0.27],[0.044,-0.02],[0.034,0.03],[0,0.04]]
-      : [[0,-0.155],[0.046,-0.15],[0.049,-0.02],[0.036,0.03],[0,0.04]];
-    var upperSkinKey = 'up_skin_v3';
-    var handGeo = geo('hand_v3', function() { return new T.BoxGeometry(0.028, 0.092, 0.064); });
-    var shoeGeo = geo('shoe_v3', function() { return new T.BoxGeometry(0.092, 0.068, 0.222); });
-    var elbCapGeo = geo('ecap_v3', function() { return new T.SphereGeometry(0.035, 8, 6); });
+      ? [[0,-0.275],[0.036,-0.27],[0.045,-0.02],[0.038,0.035],[0,0.045]]
+      : [[0,-0.155],[0.046,-0.15],[0.050,-0.02],[0.039,0.035],[0,0.045]];
+    var handGeo = makeHandGeo();
+    var shoeGeo = makeShoeGeo();
+    var elbCapGeo = geo('ecap_v3', function() { return new T.SphereGeometry(0.036, 8, 6); });
+    var deltCapGeo = geo('delt_v4', function() { return new T.SphereGeometry(0.052, 10, 8); });
     var hipCol = clothMat(topCol);
-    var shMat = shoeMat(shoeCol);
+    var shMat = isShorts ? E.M('#5e3d24', { pbr: true, rough: 0.72 }) : shoeMat(shoeCol);
+    var cuffMat = clothMat('#c9d2dc');
 
     [-1, 1].forEach(function(k) {
-      var hip = joint(pelvis, k * (woman ? 0.078 : 0.082), 0);
+      var hip = joint(pelvis, k * hipX, 0);
       var knee = joint(hip, 0, -0.440);
       var ankle = joint(knee, 0, -0.426);
-      msh(hip, lathe('thigh_v3', [[0,-0.45],[0.056,-0.44],[0.074,-0.08],[0.064,0.02],[0,0.035]]), low);
-      msh(knee, elbCapGeo, low, 0, 0, 0);
-      msh(knee, lathe('shin_v3', [[0,-0.435],[0.042,-0.43],[0.054,-0.14],[0.052,0],[0,0.02]]), low);
-      msh(ankle, shoeGeo, shMat, 0, 0, 0.042);
+
+      if (isShorts) {
+        // Rolled denim shorts upper thigh + bare lower thigh/calf + leather strap sandal!
+        msh(hip, lathe('thigh_short_v4', [[0,-0.25],[0.068,-0.25],[0.076,-0.07],[0.066,0.02],[0,0.035]]), low).scale.set(tSc, 1, tSc * 1.02);
+        msh(hip, geo('short_cuff', function() { return new T.CylinderGeometry(0.071 * tSc, 0.071 * tSc, 0.038, 12); }), cuffMat, 0, -0.255, 0);
+        msh(hip, lathe('thigh_bare_v4', [[0,-0.44],[0.052,-0.435],[0.063,-0.25],[0,-0.24]]), sk).scale.set(tSc, 1, tSc);
+        msh(knee, elbCapGeo, sk, 0, 0, 0).scale.setScalar(sSc * 1.15);
+        msh(knee, lathe('shin_anat_v4', [[0,-0.435],[0.038,-0.43],[0.044,-0.32],[0.059,-0.15],[0.053,0],[0,0.02]]), sk).scale.set(sSc, 1, sSc * 1.04);
+        // Bare foot + leather flip-flop sandal sole & straps
+        msh(ankle, shoeGeo, sk, 0, 0.008, 0.044).scale.set(0.92, 0.72, 0.96);
+        msh(ankle, geo('sandal_sole', function() { return new T.BoxGeometry(0.098, 0.020, 0.242); }), shMat, 0, -0.024, 0.042);
+        msh(ankle, geo('sandal_strap', function() { return new T.TorusGeometry(0.042, 0.007, 6, 12, Math.PI); }), shMat, 0, 0.004, 0.058).rotation.x = 0.35;
+      } else {
+        msh(hip, lathe('thigh_anat_v4', [[0,-0.45],[0.056,-0.44],[0.070,-0.26],[0.080,-0.11],[0.068,0.02],[0,0.035]]), low).scale.set(tSc, 1, tSc * 1.03);
+        msh(knee, elbCapGeo, low, 0, 0, 0).scale.setScalar(sSc * 1.25);
+        msh(knee, lathe('shin_anat_v4', [[0,-0.435],[0.038,-0.43],[0.044,-0.32],[0.059,-0.15],[0.053,0],[0,0.02]]), low).scale.set(sSc, 1, sSc * 1.04);
+        msh(ankle, shoeGeo, shMat, 0, 0.004, 0.044);
+        if (arch && arch.id === 'muscular_v_taper') {
+          // Subtle athletic side stripe along jogger thigh
+          msh(hip, geo('jog_stripe', function() { return new T.BoxGeometry(0.012, 0.38, 0.018); }), E.M(accentCol, { pbr: true, rough: 0.5 }), k * (0.076 * tSc), -0.22, 0.0);
+        }
+      }
 
       var sh = joint(spine, k * shoulderX, 0.485);
       var el = joint(sh, 0, -0.265);
       var wrist = joint(el, 0, -0.250);
-      sh.rotation.z = k * 0.045;
+      sh.rotation.z = k * (arch && arch.id === 'muscular_v_taper' ? 0.082 : 0.045);
 
-      msh(sh, lathe(sleeveKey, sleevePts), hipCol);
+      // Rounded deltoid shoulder cap merges arm cleanly into torso during swings
+      var delt = msh(sh, deltCapGeo, hipCol, 0, 0.002, 0);
+      delt.scale.set(aSc * (arch && arch.id === 'muscular_v_taper' ? 1.18 : 0.96), 1.04, aSc * 0.98);
+
+      msh(sh, lathe(sleeveKey, sleevePts), hipCol).scale.set(aSc, 1, aSc);
       if (!fullSleeve) {
-        msh(sh, lathe(upperSkinKey, [[0,-0.27],[0.035,-0.265],[0.042,-0.14],[0,-0.14]]), sk);
+        msh(sh, lathe('up_bicep_v4', [[0,-0.27],[0.034,-0.265],[0.046,-0.19],[0.044,-0.14],[0,-0.14]]), sk).scale.set(aSc, 1, aSc * 1.04);
       }
       var foreMat = fullSleeve ? top : sk;
-      msh(el, elbCapGeo, foreMat, 0, 0, 0);
-      msh(el, lathe('fore_v3', [[0,-0.255],[0.027,-0.25],[0.036,0],[0,0.02]]), foreMat);
-      msh(wrist, handGeo, sk, 0, -0.035, 0.006);
+      msh(el, elbCapGeo, foreMat, 0, 0, 0).scale.setScalar(fSc * 0.98);
+      msh(el, lathe('fore_anat_v4', [[0,-0.255],[0.025,-0.25],[0.035,-0.12],[0.040,-0.04],[0.035,0],[0,0.02]]), foreMat).scale.set(fSc, 1, fSc * 1.03);
+      // Wrist cuff or athletic smartwatch
+      if (arch && arch.id === 'athletic_jacket') {
+        msh(wrist, geo('jk_cuff', function() { return new T.CylinderGeometry(0.033 * fSc, 0.031 * fSc, 0.032, 10); }), E.M('#1f1216'), 0, 0.012, 0);
+      } else if (arch && arch.id === 'muscular_v_taper' && k === 1) {
+        msh(wrist, geo('fit_watch', function() { return new T.TorusGeometry(0.030 * fSc, 0.008, 6, 12); }), darkLeather, 0, 0.018, 0).rotation.x = Math.PI / 2;
+      }
+      msh(wrist, handGeo, sk, 0, -0.042, 0.005);
 
       J.leg.push(hip); J.knee.push(knee); J.ankle.push(ankle);
       J.arm.push(sh); J.elbow.push(el); J.wrist.push(wrist);
@@ -7761,7 +8129,17 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       [-1, 1].forEach(function(k) { msh(hM, geo('hcup', function() { return new T.BoxGeometry(0.030, 0.052, 0.046); }), E.M('#15161a'), k * 0.118, -0.015, 0); });
     }
 
-    if (!playerPreset && tp) {
+    // Archetype signature carried props (draped beige blazer + smartphone on slim commuter!)
+    if (arch && arch.id === 'slim_commuter') {
+      var drMat = clothMat(drapeCol);
+      var dr = msh(J.elbow[0], geo('draped_coat_v4', function() { return new T.BoxGeometry(0.16, 0.34, 0.14); }), drMat, -0.03, -0.17, 0.05);
+      dr.rotation.z = 0.08;
+      var drFold = msh(J.elbow[0], geo('draped_fold_v4', function() { return new T.CylinderGeometry(0.052, 0.062, 0.16, 10); }), drMat, -0.03, -0.02, 0.045);
+      drFold.rotation.z = Math.PI / 2;
+      phAdd();
+    }
+
+    if (!playerPreset && tp && !arch) {
       var a1 = tp.acc;
       if (a1 === 'briefcase' && rA < 0.55) {
         msh(J.elbow[0], geo('brf', function() { return new T.BoxGeometry(0.26, 0.19, 0.065); }), E.M(['#2a221c','#1e2228','#4e3422'][Math.floor(rA * 19) % 3]), 0, -0.37, 0.04);
@@ -7854,13 +8232,14 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     lod.position.set(x, y, z);
     var sc = playerPreset
       ? playerPreset.scale
-      : ((woman ? 0.92 : 0.96) + D.hashSeed(n + x) * 0.07);
+      : (arch ? arch.scale : ((woman ? 0.92 : 0.96) + D.hashSeed(n + x) * 0.07));
     lod.scale.setScalar(sc);
     lod.userData.sc = sc;
     lod.userData.j = J;
     lod.userData.type = tp;
     lod.userData.head = hM;
     lod.userData.gender = woman ? 'female' : 'male';
+    lod.userData.bodyArchetype = arch ? arch.id : (woman ? 'female_standard' : 'male_standard');
     lod.userData.ageGroup = isElderly ? 'elderly' : (tp === D.NPC_TYPES.student ? 'youth' : 'adult');
     lod.userData.voiceId = n;
     lod.userData.melaninId = tone.id;
@@ -7869,10 +8248,12 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       pelvis: pelvis,
       spine: spine,
       torso: torso,
+      torsoBaseX: torsoBaseX,
       torsoBaseZ: torsoBaseZ,
       head: hM,
       eyes: eyes,
-      lids: lids
+      lids: lids,
+      mouth: mouthMesh
     };
     p.add(lod);
     return lod;
@@ -8121,7 +8502,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     }
     if (rig && rig.torso) {
       var bc = st.breathAmp;
-      rig.torso.scale.set(1.0 + bc * 0.009, 1.0, (rig.torsoBaseZ || 0.65) * (1.0 + bc * 0.024));
+      rig.torso.scale.set((rig.torsoBaseX || 1.0) * (1.0 + bc * 0.009), 1.0, (rig.torsoBaseZ || 0.65) * (1.0 + bc * 0.024));
     }
     if (J) {
       for (var i = 0; i < 2; i++) {
@@ -8265,7 +8646,21 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     var sitFlag = sit ? 1 : 0;
     var phoneFlag = phone ? 1 : 0;
     var mode = modeOpt || (phone ? 'phone' : (sit ? 'sit' : 'idle'));
+    var talking = (o.userData.talkUntil || 0) > now;
+    if (talking && mode !== 'sleep' && mode !== 'phone') mode = 'chat';
     st.mode = mode;
+
+    // 3D mouth cavity lip-sync oscillation while speaking (zero rest distortion!)
+    if (o.userData.rig && o.userData.rig.mouth) {
+      var mm = o.userData.rig.mouth;
+      if (talking) {
+        var syll = Math.max(0.08, Math.abs(Math.sin(now * 16.5 + st.swaySeed)) * (0.45 + 0.55 * Math.abs(Math.sin(now * 5.8 + st.swaySeed * 1.4))));
+        mm.visible = true;
+        mm.scale.set(0.95 + syll * 0.28, 0.14 + syll * 0.62, 0.25);
+      } else {
+        mm.visible = false;
+      }
+    }
 
     st.walkBlend = damp(st.walkBlend, 0, 10.0, dt);
     st.sprintBlend = damp(st.sprintBlend, 0, 10.0, dt);
@@ -8455,7 +8850,9 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       activeBubbles.push(slot);
     }
     slot.owner = owner;
-    slot.until = performance.now() / 1000 + (secs || 2.8);
+    var dur = secs || 2.8;
+    slot.until = performance.now() / 1000 + dur;
+    if (owner && owner.userData) owner.userData.talkUntil = slot.until;
     slot.sp.visible = true;
     drawBubble(slot.cnv, slot.tex, text, owner.userData.gender);
 
@@ -8484,7 +8881,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         continue;
       }
       b.owner.getWorldPosition(_wp);
-      var dist = _wp.distanceTo(camPos);
+      var dist = camPos ? _wp.distanceTo(camPos) : 0;
       if (dist > 28) {
         b.sp.visible = false;
       } else {
@@ -8612,11 +9009,13 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       }
     }
 
-    if (showBubbles && platPeople && platPeople.length) {
+    if (platPeople && platPeople.length) {
       for (var p = 0; p < platPeople.length; p++) {
         var pp = platPeople[p];
         if (!pp.g.visible) continue;
-        if (t > (pp.next || 0) && Math.random() < 0.018 * rate) {
+        var pNear = !camPos || pp.g.position.distanceToSquared(camPos) < 1024;
+        if (pNear) pose(pp.g, false, (p % 5 === 0));
+        if (showBubbles && t > (pp.next || 0) && Math.random() < 0.018 * rate) {
           pp.next = t + 10 + Math.random() * 18;
           var list = pp.g.userData.type ? pp.g.userData.type.say : [];
           if (list.length) npcSay(pp.g, npcline(list[Math.floor(Math.random() * list.length)], lineKey), 2.8, camPos);
@@ -8627,6 +9026,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
 
   G.PM_NPC = {
     PLAYER_PRESETS: PLAYER_PRESETS,
+    BODY_ARCHETYPES: BODY_ARCHETYPES,
     MELANIN_TONES: MELANIN_TONES,
     person: person,
     seatYFor: seatYFor,
@@ -8650,18 +9050,18 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
   var NPC = G.PM_NPC;
 
   var PROFILES = [
-    { id: 'npc_0',  name: 'Aarav Deshmukh',  age: 29, occ: 'Software Engineer', trait: 'confident', spd: 1.32, home: 'apartment', x: 3.4,  y: 0.915, z: 12,  lines: { hi: 'Running late for the Hinjawadi sprint!', bump: 'Whoa, easy buddy—mind the gap.', stare: 'Need directions to District Court?', rain: 'Good thing the canopy is huge!' } },
-    { id: 'npc_1',  name: 'Priya Kulkarni',  age: 24, occ: 'UI Designer',       trait: 'friendly',  spd: 1.20, home: 'apartment', x: 4.5,  y: 0.915, z: 20,  lines: { hi: 'Morning! Lovely day on Purple Line.', bump: 'Oh sorry! Are you okay?', stare: 'Hi! Do we know each other?', rain: 'Monsoon in Pune hits so fast!' } },
-    { id: 'npc_2',  name: 'Rohan Patil',     age: 21, occ: 'College Student',   trait: 'energetic', spd: 1.48, home: 'street',    x: 3.8,  y: 0.915, z: 30,  lines: { hi: 'Bro, did the Swargate train leave?', bump: 'Oops! Sorry bro!', stare: 'Yo, cool outfit!', rain: 'Chai tapri weather for sure!' } },
-    { id: 'npc_3',  name: 'Sneha Joshi',     age: 34, occ: 'Bank Manager',      trait: 'shy',       spd: 1.08, home: 'office',    x: 4.9,  y: 0.915, z: 38,  lines: { hi: 'Hello… excuse me.', bump: 'Oh! Please be careful.', stare: 'Um… can I help you?', rain: 'I hope my train isn’t delayed.' } },
-    { id: 'npc_4',  name: 'Prakash Shinde',  age: 62, occ: 'Retired Teacher',   trait: 'calm',      spd: 0.88, home: 'apartment', x: 3.5,  y: 0.915, z: 48,  lines: { hi: 'Namaskar! Metro is such a blessing.', bump: 'Steady, beta—no hurry.', stare: 'You remind me of my student.', rain: 'Better wait under the roof.' } },
-    { id: 'npc_5',  name: 'Meera Gokhale',   age: 41, occ: 'Boutique Owner',    trait: 'friendly',  spd: 1.15, home: 'grocery',   x: 15.2, y: -13.93, z: 28, lines: { hi: 'Checking Pimpri market prices today!', bump: 'Watch the bags please!', stare: 'Looking for the garment shop?', rain: 'Let me stand under the awning!' } },
-    { id: 'npc_6',  name: 'Siddharth More',  age: 27, occ: 'Data Analyst',      trait: 'nervous',   spd: 1.28, home: 'office',    x: 16.0, y: -13.93, z: 16, lines: { hi: 'Hi—sorry, checking my emails!', bump: 'Ah! Sorry, my fault!', stare: 'Uh… is something wrong?', rain: 'My laptop is getting wet!' } },
-    { id: 'npc_7',  name: 'Ananya Nair',     age: 26, occ: 'Architect',         trait: 'confident', spd: 1.25, home: 'office',    x: 18.2, y: -13.93, z: 32, lines: { hi: 'Love the vaulted roof geometry here.', bump: 'Please give some space.', stare: 'Yes? Admiring the PCMC station?', rain: 'Let’s shelter by the concourse!' } },
-    { id: 'npc_8',  name: 'Vikram Pawar',    age: 37, occ: 'Kirana Owner',      trait: 'friendly',  spd: 1.05, home: 'grocery',   x: 25.0, y: -13.93, z: 38, lines: { hi: 'Fresh stock arrived at Shree Ganesh Kirana!', bump: 'Easy friend, careful!', stare: 'Need milk, bread or snacks?', rain: 'Come inside the shop till it passes!' } },
-    { id: 'npc_9',  name: 'Kavita Chavan',   age: 31, occ: 'Cafe Chef',         trait: 'warm',      spd: 1.18, home: 'restaurant',x: 25.0, y: -13.93, z: 12, lines: { hi: 'Hot masala dosa ready at Vaishali!', bump: 'Oh, careful near the cafe!', stare: 'Hungry? Come grab filter coffee!', rain: 'Hot chai & bhaji weather!' } },
-    { id: 'npc_10', name: 'Nikhil Bhosale',  age: 22, occ: 'Musician',          trait: 'relaxed',   spd: 1.10, home: 'street',    x: 21.5, y: -13.93, z: -4, lines: { hi: 'Practicing acoustic chords by the fountain.', bump: 'Chill bro, all good.', stare: 'Want to hear a tune?', rain: 'Gotta protect the guitar!' } },
-    { id: 'npc_11', name: 'Tanvi Sawant',    age: 28, occ: 'Pharmacist',        trait: 'shy',       spd: 1.12, home: 'street',    x: -19.5,y: -13.93, z: 24, lines: { hi: 'Hello, Apollo store is just ahead.', bump: 'Oh! Sorry.', stare: 'Need medicine or directions?', rain: 'Getting under cover now!' } }
+    { id: 'npc_0',  name: 'Aarav Deshmukh',  gender: 'male',   age: 29, occ: 'Software Engineer', trait: 'confident', arch: 'athletic_jacket',  spd: 1.32, home: 'apartment', x: 3.4,  y: 0.915, z: 12,  lines: { hi: 'Running late for the Hinjawadi sprint!', bump: 'Whoa, easy buddy—mind the gap.', stare: 'Need directions to District Court?', rain: 'Good thing the canopy is huge!' } },
+    { id: 'npc_1',  name: 'Priya Kulkarni',  gender: 'female', age: 24, occ: 'UI Designer',       trait: 'friendly',  spd: 1.20, home: 'apartment', x: 4.5,  y: 0.915, z: 20,  lines: { hi: 'Morning! Lovely day on Purple Line.', bump: 'Oh sorry! Are you okay?', stare: 'Hi! Do we know each other?', rain: 'Monsoon in Pune hits so fast!' } },
+    { id: 'npc_2',  name: 'Rohan Patil',     gender: 'male',   age: 21, occ: 'College Student',   trait: 'energetic', arch: 'lean_youth',       spd: 1.48, home: 'street',    x: 3.8,  y: 0.915, z: 30,  lines: { hi: 'Bro, did the Swargate train leave?', bump: 'Oops! Sorry bro!', stare: 'Yo, cool outfit!', rain: 'Chai tapri weather for sure!' } },
+    { id: 'npc_3',  name: 'Sneha Joshi',     gender: 'female', age: 34, occ: 'Bank Manager',      trait: 'shy',       spd: 1.08, home: 'office',    x: 4.9,  y: 0.915, z: 38,  lines: { hi: 'Hello… excuse me.', bump: 'Oh! Please be careful.', stare: 'Um… can I help you?', rain: 'I hope my train isn’t delayed.' } },
+    { id: 'npc_4',  name: 'Prakash Shinde',  gender: 'male',   age: 62, occ: 'Retired Teacher',   trait: 'calm',      spd: 0.88, home: 'apartment', x: 3.5,  y: 0.915, z: 48,  lines: { hi: 'Namaskar! Metro is such a blessing.', bump: 'Steady, beta—no hurry.', stare: 'You remind me of my student.', rain: 'Better wait under the roof.' } },
+    { id: 'npc_5',  name: 'Meera Gokhale',   gender: 'female', age: 41, occ: 'Boutique Owner',    trait: 'friendly',  spd: 1.15, home: 'grocery',   x: 15.2, y: -13.93, z: 28, lines: { hi: 'Checking Pimpri market prices today!', bump: 'Watch the bags please!', stare: 'Looking for the garment shop?', rain: 'Let me stand under the awning!' } },
+    { id: 'npc_6',  name: 'Siddharth More',  gender: 'male',   age: 27, occ: 'Data Analyst',      trait: 'nervous',   arch: 'slim_commuter',    spd: 1.28, home: 'office',    x: 16.0, y: -13.93, z: 16, lines: { hi: 'Hi—sorry, checking my emails!', bump: 'Ah! Sorry, my fault!', stare: 'Uh… is something wrong?', rain: 'My laptop is getting wet!' } },
+    { id: 'npc_7',  name: 'Ananya Nair',     gender: 'female', age: 26, occ: 'Architect',         trait: 'confident', spd: 1.25, home: 'office',    x: 18.2, y: -13.93, z: 32, lines: { hi: 'Love the vaulted roof geometry here.', bump: 'Please give some space.', stare: 'Yes? Admiring the PCMC station?', rain: 'Let’s shelter by the concourse!' } },
+    { id: 'npc_8',  name: 'Vikram Pawar',    gender: 'male',   age: 37, occ: 'Kirana Owner',      trait: 'friendly',  arch: 'muscular_v_taper', spd: 1.05, home: 'grocery',   x: 25.0, y: -13.93, z: 38, lines: { hi: 'Fresh stock arrived at Shree Ganesh Kirana!', bump: 'Easy friend, careful!', stare: 'Need milk, bread or snacks?', rain: 'Come inside the shop till it passes!' } },
+    { id: 'npc_9',  name: 'Kavita Chavan',   gender: 'female', age: 31, occ: 'Cafe Chef',         trait: 'warm',      spd: 1.18, home: 'restaurant',x: 25.0, y: -13.93, z: 12, lines: { hi: 'Hot masala dosa ready at Vaishali!', bump: 'Oh, careful near the cafe!', stare: 'Hungry? Come grab filter coffee!', rain: 'Hot chai & bhaji weather!' } },
+    { id: 'npc_10', name: 'Nikhil Bhosale',  gender: 'male',   age: 22, occ: 'Musician',          trait: 'relaxed',   arch: 'athletic_jacket',  spd: 1.10, home: 'street',    x: 19.5, y: -13.93, z: -6.5, lines: { hi: 'Practicing acoustic chords by the fountain.', bump: 'Chill bro, all good.', stare: 'Want to hear a tune?', rain: 'Gotta protect the guitar!' } },
+    { id: 'npc_11', name: 'Tanvi Sawant',    gender: 'female', age: 28, occ: 'Pharmacist',        trait: 'shy',       spd: 1.12, home: 'street',    x: -19.5,y: -13.93, z: 24, lines: { hi: 'Hello, Apollo store is just ahead.', bump: 'Oh! Sorry.', stare: 'Need medicine or directions?', rain: 'Getting under cover now!' } }
   ];
 
   // ---------- Geometry, Shelter & Steering Constants ----------
@@ -8681,9 +9081,9 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     { id: 'bakery',    level: 'street',    side: 1,  x: 25.8,  z: -38.0, halfZ: 4.4, faceYaw: -Math.PI / 2 },
     { id: 'apollo',    level: 'street',    side: 1,  x: 25.8,  z: -20.0, halfZ: 4.8, faceYaw: -Math.PI / 2 },
     { id: 'vaishali',  level: 'street',    side: 1,  x: 25.8,  z: 12.0,  halfZ: 5.8, faceYaw: -Math.PI / 2 },
-    { id: 'skywalk_e', level: 'street',    side: 1,  x: 15.6,  z: 30.8,  halfZ: 1.6, faceYaw: Math.PI / 2 },
+    { id: 'skywalk_e', level: 'street',    side: 1,  x: 15.9,  z: 29.8,  halfZ: 1.4, faceYaw: Math.PI / 2 },
     { id: 'kirana',    level: 'street',    side: 1,  x: 25.8,  z: 38.0,  halfZ: 5.2, faceYaw: -Math.PI / 2 },
-    { id: 'chai_tapri',level: 'street',    side: 1,  x: 14.7,  z: 50.0,  halfZ: 1.0, faceYaw: Math.PI / 2 },
+    { id: 'chai_tapri',level: 'street',    side: 1,  x: 13.8,  z: 56.0,  halfZ: 1.2, faceYaw: Math.PI / 2 },
     // West Chinchwad mixed row awnings (facade x=-29.0, awning spans -29.0..-27.2)
     { id: 'garments',  level: 'street',    side: -1, x: -27.9, z: -28.0, halfZ: 4.8, faceYaw: Math.PI / 2 },
     { id: 'residency', level: 'street',    side: -1, x: -27.9, z: -2.0,  halfZ: 5.2, faceYaw: Math.PI / 2 },
@@ -8693,9 +9093,10 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
 
   // Street solid obstacles to steer smoothly around (circular/capsule centers)
   var STREET_OBSTACLES = [
+    { x: 22.5, z: 0.0,  r: 5.00 }, // Garden water fountain basin (world.js r=4.7)
     { x: 17.2, z: 14.0, r: 1.65 }, // Glass lift shaft
     { x: 14.2, z: 32.0, r: 0.90 }, // Skywalk street pier
-    { x: 16.2, z: 50.0, r: 1.48 }  // Chai tapri counter core (front apron at x<=14.72 stays clear)
+    { x: 16.2, z: 56.0, r: 1.35 }  // Chai tapri counter core (moved clear of skywalk stair)
   ];
 
   // Reusable scratch output to avoid GC pressure inside hot loop
@@ -8916,8 +9317,6 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         J.elbow[1].rotation.z += (elZ - J.elbow[1].rotation.z) * wb;
       } else {
         n.waveBlend = 0;
-        if (Math.abs(J.arm[1].rotation.z) > 0.001) J.arm[1].rotation.z = 0;
-        if (Math.abs(J.elbow[1].rotation.z) > 0.001) J.elbow[1].rotation.z = 0;
       }
     }
 
@@ -8931,10 +9330,13 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         var relYaw = shortestAngleDiff(Math.atan2(px - n.x, pz - n.z), n.yaw);
         var clamped = clamp(relYaw, -0.58, 0.58);
         n.headLookYaw += (clamped - n.headLookYaw) * (1 - Math.exp(-7.0 * safeDt));
-        ud.head.rotation.y += (n.headLookYaw - ud.head.rotation.y) * (1 - Math.exp(-8.5 * safeDt));
       } else if (Math.abs(n.headLookYaw) > 0.005) {
         n.headLookYaw *= Math.exp(-5.0 * safeDt);
-        ud.head.rotation.y += (n.headLookYaw - ud.head.rotation.y) * 0.15;
+      } else {
+        n.headLookYaw = 0;
+      }
+      if (Math.abs(n.headLookYaw) > 0.002) {
+        ud.head.rotation.y = clamp(ud.head.rotation.y + n.headLookYaw, -0.65, 0.65);
       }
     }
   }
@@ -8957,7 +9359,8 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         : pf.occ.indexOf('Retired') >= 0 ? 'elderly'
         : pf.occ.indexOf('Owner') >= 0 ? 'shopper'
         : 'office';
-      var mesh = NPC.person(parentGroup, pf.x, pf.y, pf.z, i + 40, D.NPC_TYPES[tk]);
+      var typeObj = Object.assign({}, D.NPC_TYPES[tk], { gender: pf.gender });
+      var mesh = NPC.person(parentGroup, pf.x, pf.y, pf.z, i + 40, typeObj, null, false, pf.arch || null);
       var turnRate = 3.4 + (pf.trait === 'energetic' ? 1.0 : (pf.trait === 'calm' || pf.age > 55 ? -0.75 : 0));
       var initYaw = i % 2 ? -Math.PI / 2 : Math.PI / 2;
       list.push({
@@ -9179,7 +9582,13 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
 
           // Hysteresis exit for step-aside/flee
           if (n.state === 'flee' && n.stepAsideTimer <= 0 && (distP > 6.2 || playerSpeed < 1.8)) {
-            n.state = raining ? 'shelter' : 'walk';
+            if (raining) {
+              n.state = 'shelter';
+              var shR = findNearestShelter(n, i);
+              if (shR) { n.shelterRef = shR; n.tx = shR.x; n.tz = shR.z; }
+            } else {
+              n.state = 'walk';
+            }
             n.stepAsideCooldown = 2.8;
             n.decisionTimer = Math.min(n.decisionTimer, 0.25);
           }
@@ -9192,6 +9601,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
             n.moodTimer = 28.0;
             n.waveTimer = 0;
             n.chatTimer = 0;
+            n.stareBackTimer = Math.max(n.stareBackTimer || 0, 1.8);
             n.desiredYaw = Math.atan2(px - n.x, pz - n.z);
             // Gentle step back away from collision
             n.tx = n.x + toX * 1.4;
@@ -9213,7 +9623,6 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
               n.state = 'flee';
               n.stepAsideTimer = 1.6;
               n.chatTimer = 0;
-              // Perpendicular to player forward direction, picking whichever side pushes away from path
               var cross = pfwdX * toZ - pfwdZ * toX;
               var sideSign = cross >= 0 ? -1 : 1;
               var sx = -pfwdZ * sideSign * 2.2 + toX * 1.5;
@@ -9251,6 +9660,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
                 n.sayCooldown = 10.0;
                 NPC.npcSay(n.mesh, n.profile.lines.stare, 2.8, camPos);
               }
+              if (onSendEvent) onSendEvent({ npcId: n.id, event: 'stare', mood: n.mood });
             } else if (n.stareBackTimer > 0) {
               n.desiredYaw = Math.atan2(px - n.x, pz - n.z);
             }
@@ -9261,7 +9671,8 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
             }
           }
 
-          // Occasional spontaneous friendly wave when welcoming NPC spots calm approaching player
+          // Occasional spontaneous friendly wave when welcoming NPC actually sees approaching player in front FOV
+          var npcFwdDot = Math.sin(n.yaw) * (-toX) + Math.cos(n.yaw) * (-toZ);
           if (
             sameFloor &&
             !raining &&
@@ -9270,6 +9681,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
             distP > 1.8 && distP < 4.8 &&
             playerSpeed < 2.4 &&
             gazeDot > 0.55 &&
+            npcFwdDot > 0.35 &&
             n.waveCooldown <= 0 &&
             (warm || n.memory.trust > 10)
           ) {
@@ -9280,6 +9692,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
               n.sayCooldown = 14.0;
               NPC.npcSay(n.mesh, n.profile.lines.hi, 2.6, camPos);
             }
+            if (onSendEvent) onSendEvent({ npcId: n.id, event: 'wave', mood: n.mood });
           }
 
           // Release chat cleanly once timer ends
@@ -9307,19 +9720,24 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
                 }
               }
             } else if (n.shelterRef) {
-              // Subtle shuffle beneath same awning during long rain
               n.tx = clamp(n.shelterRef.x + (Math.random() - 0.5) * 0.4, n.y > 0 ? 2.6 : (n.homeSide >= 0 ? 14.3 : -28.2), n.y > 0 ? 5.4 : (n.homeSide >= 0 ? 26.1 : -17.8));
               n.tz = clamp(n.shelterRef.z + (Math.random() - 0.5) * n.shelterRef.halfZ * 1.6, n.shelterRef.z - n.shelterRef.halfZ, n.shelterRef.z + n.shelterRef.halfZ);
             }
 
-            // Occasional NPC-to-NPC conversation when two peers stand close
+            // Two-sided NPC-to-NPC conversation when two peers stand close
             if (distP < 18 && n.sayCooldown <= 0 && !raining) {
               for (var j = 0; j < npcs.length; j++) {
-                if (j !== i && Math.abs(npcs[j].y - n.y) < 1 && Math.hypot(npcs[j].x - n.x, npcs[j].z - n.z) < 2.6) {
+                var peer = npcs[j];
+                if (j !== i && peer.state !== 'flee' && peer.state !== 'chat' && Math.abs(peer.y - n.y) < 1 && Math.hypot(peer.x - n.x, peer.z - n.z) < 2.6) {
+                  var cDur = 4.2 + Math.random() * 2.8;
                   n.state = 'chat';
-                  n.chatTimer = 4.2 + Math.random() * 2.8;
+                  n.chatTimer = cDur;
                   n.sayCooldown = 16 + Math.random() * 8;
-                  n.desiredYaw = Math.atan2(npcs[j].x - n.x, npcs[j].z - n.z);
+                  n.desiredYaw = Math.atan2(peer.x - n.x, peer.z - n.z);
+                  peer.state = 'chat';
+                  peer.chatTimer = cDur;
+                  peer.sayCooldown = Math.max(peer.sayCooldown, cDur + 4);
+                  peer.desiredYaw = Math.atan2(n.x - peer.x, n.z - peer.z);
                   NPC.npcSay(n.mesh, n.profile.lines.hi, 2.6, camPos);
                   break;
                 }
@@ -9367,7 +9785,6 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
             n.z += sf.depenZ * 0.5;
           }
 
-          // For far LOD NPCs (>= 36m), integrate position only on throttled AI ticks!
           if (!nearAnim) {
             var prevFX = n.x, prevFZ = n.z;
             n.x += n.vx * stepDt;
@@ -9383,8 +9800,6 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
           }
         }
 
-        // For nearby animated NPCs (< 36m), smoothly integrate cached steering velocity every visual frame
-        // (Zero double-integration since the throttled runAI block skips integration when nearAnim is true!)
         if (nearAnim && safeDt > 0) {
           var prevX = n.x, prevZ = n.z;
           n.x += n.vx * safeDt;
@@ -9403,21 +9818,27 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         }
       }
 
+      // Smooth ground surface height on street park plaza (-13.87) & lawn (-13.90) so shoes never sink!
+      if (n.y <= -8) {
+        var surfY = -13.93;
+        if (n.x >= 19.4 && n.x <= 23.6 && Math.abs(n.z) <= 55) surfY = -13.87;
+        else if (n.x >= 13.5 && n.x < 24.8 && Math.abs(n.z) <= 59) surfY = -13.90;
+        n.y += (surfY - n.y) * Math.min(1, safeDt * 12);
+      }
+
       // Apply transform & smooth animation pose every visual frame (only full rig when near!)
       n.mesh.position.set(n.x, n.y, n.z);
       n.mesh.rotation.y = n.yaw;
       if (nearAnim) {
         if (n._moving) {
-          // Match exact leg cadence to real ground displacement (eliminates foot-sliding!)
           var useSprint = n.groundSpeed > 1.85;
           var sc = (n.mesh.userData && n.mesh.userData.sc) ? n.mesh.userData.sc : 1.0;
           var stepLen = (useSprint ? 1.08 : 0.76) * sc;
-          n.walkPhase += (n.groundSpeed / Math.max(0.4, stepLen)) * Math.PI * safeDt;
-          if (n.walkPhase > Math.PI * 200) n.walkPhase -= Math.PI * 200;
-          var freq = useSprint ? 8.6 : 5.6;
-          NPC.walkPose(n.mesh, n.walkPhase / freq, useSprint);
+          var freq = useSprint ? 8.8 : 5.6;
+          n._walkTime = (n._walkTime || 0) + ((n.groundSpeed / Math.max(0.4, stepLen)) * Math.PI * safeDt) / freq;
+          NPC.walkPose(n.mesh, n._walkTime, useSprint);
         } else {
-          NPC.pose(n.mesh, false, n.state === 'phone');
+          NPC.pose(n.mesh, false, n.state === 'phone', n.state);
         }
         applyWaveAndLook(n, safeDt, tNow, sameFloor, distP, px, pz);
       }
@@ -9857,7 +10278,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
           // Sliding Door Leaves: 2 tall clean glass panes per leaf, zero Z-fighting!
           [-1, 1].forEach(function(leafSign) {
             var leaf = new T.Group();
-            leaf.position.set(sd * 1.45, 2.02, dz + leafSign * 0.395);
+            leaf.position.set(sd * 1.495, 2.02, dz + leafSign * 0.395);
             // Non-overlapping door frame segments
             E.addBatched(leaf, [
               { w: 0.055, h: 0.94, d: 0.77, x: 0, y: -0.53, z: 0 },      // lower solid panel
@@ -10521,27 +10942,40 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       { title: 'PUNE BAKERY & SWEETS', sub: 'SHREWSBURY BISCUITS · PUFFS', bg: '#5c3b18', fg: '#fff', ac: '#ffd080', x: 26.5, z: -38 },
       { title: 'NEW STYLE GARMENTS', sub: 'CLOTHING & SAREES', bg: '#521f3f', fg: '#fff', ac: '#ff8cc6', x: -29.0, z: -28 },
       { title: 'METRO MOBILE REPAIR', sub: 'ACCESSORIES · RECHARGE · SIM', bg: '#1c2436', fg: '#fff', ac: '#3b82f6', x: -29.0, z: 46 },
-      { title: 'CHAI TAPRI', sub: 'CUTTING CHAI · VADA PAV', bg: '#6e3410', fg: '#fff', ac: '#ffd24d', x: 15.8, z: 50 }
+      { title: 'CHAI TAPRI', sub: 'CUTTING CHAI · VADA PAV', bg: '#6e3410', fg: '#fff', ac: '#ffd24d', x: 14.8, z: 56, isTapri: true }
     ];
 
     var bldgSpecs = [
       // East Pimpri Market Row (x = +32)
-      { x: 33, z: 38, w: 12, h: 16, d: 14, m: 0, sd: -1 },
-      { x: 33, z: 12, w: 12, h: 12, d: 15, m: 3, sd: -1 },
+      { x: 33, z: 38, w: 12, h: 16, d: 14, m: 0, sd: -1, openFront: true },
+      { x: 33, z: 12, w: 12, h: 12, d: 15, m: 3, sd: -1, openFront: true },
       { x: 33, z: -20, w: 12, h: 22, d: 13, m: 2, sd: -1 },
       { x: 33, z: -38, w: 12, h: 15, d: 12, m: 4, sd: -1 },
       // West Chinchwad Mixed Row (x = -35)
       { x: -35, z: 46, w: 12, h: 19, d: 13, m: 5, sd: 1 },
-      { x: -35, z: 22, w: 12, h: 28, d: 14, m: 1, sd: 1 },
-      { x: -35, z: -2, w: 12, h: 24, d: 14, m: 6, sd: 1 },
+      { x: -35, z: 22, w: 12, h: 28, d: 14, m: 1, sd: 1, openFront: true },
+      { x: -35, z: -2, w: 12, h: 24, d: 14, m: 6, sd: 1, openFront: true },
       { x: -35, z: -28, w: 12, h: 14, d: 13, m: 7, sd: 1 }
     ];
 
     bldgSpecs.forEach(function(b) {
-      // Main concrete/plaster mass (bottom seated flush at street ground y=-14.0!)
-      E.box(root, plasterMats[b.m % plasterMats.length], b.w, b.h, b.d, b.x, -14.0 + b.h / 2, b.z);
-      // Ground-floor rolling shutter recessed strip
-      E.box(root, E.M(0x4b535e), 0.16, 3.2, b.d - 2.6, b.x + b.sd * (b.w / 2 + 0.04), -12.4, b.z);
+      var bm = plasterMats[b.m % plasterMats.length];
+      if (b.openFront) {
+        // Split ground floor so the enterable interior is open & visible from the street!
+        var uh = b.h - 3.6;
+        E.box(root, bm, b.w, uh, b.d, b.x, -10.4 + uh / 2, b.z); // upper stories
+        E.box(root, bm, 0.5, 3.6, b.d, b.x - b.sd * (b.w / 2 - 0.25), -12.2, b.z); // rear wall
+        E.box(root, bm, b.w, 3.6, 0.5, b.x, -12.2, b.z - (b.d / 2 - 0.25)); // north side wall
+        E.box(root, bm, b.w, 3.6, 0.5, b.x, -12.2, b.z + (b.d / 2 - 0.25)); // south side wall
+        var pierD = Math.max(1.2, (b.d - 3.2) / 2);
+        var frontX = b.x + b.sd * (b.w / 2 - 0.25);
+        E.box(root, bm, 0.5, 3.6, pierD, frontX, -12.2, b.z - (1.6 + pierD / 2));
+        E.box(root, bm, 0.5, 3.6, pierD, frontX, -12.2, b.z + (1.6 + pierD / 2));
+        E.box(root, E.M(0x1f242e), b.w - 0.4, 0.16, b.d - 0.4, b.x, -10.48, b.z); // interior ceiling soffit
+      } else {
+        E.box(root, bm, b.w, b.h, b.d, b.x, -14.0 + b.h / 2, b.z);
+        E.box(root, E.M(0x4b535e), 0.16, 3.2, b.d - 2.6, b.x + b.sd * (b.w / 2 + 0.04), -12.4, b.z);
+      }
       // Awning canopy above shops
       awningArr.push({ w: 1.8, h: 0.14, d: b.d - 1.4, x: b.x + b.sd * (b.w / 2 + 0.9), y: -10.55, z: b.z, rz: b.sd * 0.2 });
 
@@ -10570,18 +11004,19 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     E.addBatched(root, tankArr, tankBlueMat);
     E.addBatched(root, tankBlackArr, tankBlackMat);
 
-    // Shop Signboards (clear Indian commercial streetscape!)
+    // Shop Signboards (flush with awning fronts & Chai Tapri roof!)
     shopDefs.forEach(function(s) {
-      var faceX = s.x > 0 ? s.x - 0.1 : s.x + 0.1;
-      var sm = new T.Mesh(new T.PlaneGeometry(s.enterable ? 5.8 : 4.8, 1.18), new T.MeshBasicMaterial({ map: makeSignTex(s.title, s.sub, s.bg, s.fg, s.ac), side: T.DoubleSide }));
-      sm.position.set(faceX, -10.1, s.z);
+      var faceX = s.isTapri ? s.x : (s.x > 0 ? s.x - 0.1 : -27.95);
+      var sy = s.isTapri ? -11.02 : -9.95;
+      var sm = new T.Mesh(new T.PlaneGeometry(s.enterable ? 5.8 : (s.isTapri ? 3.2 : 4.8), s.isTapri ? 0.82 : 1.18), new T.MeshBasicMaterial({ map: makeSignTex(s.title, s.sub, s.bg, s.fg, s.ac), side: T.DoubleSide }));
+      sm.position.set(faceX, sy, s.z);
       sm.rotation.y = s.x > 0 ? -Math.PI / 2 : Math.PI / 2;
       root.add(sm);
     });
 
-    // Roadside Chai Tapri Stall (east sidewalk near station exit!)
+    // Roadside Chai Tapri Stall (shifted to z=56 clear of skywalk stairs!)
     var stall = new T.Group();
-    stall.position.set(16.2, -13.93, 50);
+    stall.position.set(16.2, -13.93, 56);
     root.add(stall);
     E.box(stall, woodMat, 2.2, 1.0, 3.0, 0, 0.5, 0);
     E.box(stall, E.M(0x1f6282), 2.8, 0.12, 3.4, 0, 2.5, 0);
@@ -11325,6 +11760,413 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
 })(window);
 
 
+// ---------- Complete Pune + PCMC Master Catalog: 149 Localities & 232 Asset/Business Classes ----------
+// Covers every geographical zone & storefront category from the master checklist with real approximate
+// WGS84 coordinates (projected smoothly into navigable open-world meters) + batched 3D signage spawner.
+(function(G) {
+  "use strict";
+
+  var ORIGIN_LAT = 18.6280;
+  var ORIGIN_LON = 73.8007;
+  var M_PER_DEG_LAT = 110574.0;
+  var M_PER_DEG_LON = 111320.0 * Math.cos(ORIGIN_LAT * Math.PI / 180);
+
+  // Compress large metro distances (~35km outskirts) smoothly into playable [-1180..1180]m open world
+  // while keeping exact real-world bearing, relative geography, and true lat/lon/km telemetry!
+  function projectToWorld(lat, lon) {
+    var rx = (lon - ORIGIN_LON) * M_PER_DEG_LON;
+    var rz = (ORIGIN_LAT - lat) * M_PER_DEG_LAT;
+    var realDistM = Math.hypot(rx, rz);
+    var realKm = +(realDistM / 1000).toFixed(2);
+    if (realDistM < 1) return { x: 0, z: 26, realKm: 0 };
+    // Smooth logarithmic-radial fit: ~250m nearby -> ~180m, 11km Pune -> ~520m, 35km outskirts -> ~1120m
+    var gameR = Math.min(1180, 115 * Math.log(1 + realDistM / 220) + realDistM * 0.016);
+    var s = gameR / realDistM;
+    return {
+      x: +(rx * s).toFixed(1),
+      z: +(rz * s + 26).toFixed(1),
+      realKm: realKm
+    };
+  }
+
+  var REGIONS = [
+    'Central Pune',
+    'Old Pune',
+    'East Pune',
+    'West Pune',
+    'South Pune',
+    'Pimpri-Chinchwad',
+    'Metropolitan Outskirts'
+  ];
+
+  // [name, regionIndex, lat, lon, kind]
+  var RAW_LOCALITIES = [
+    // A. Central Pune (25)
+    ['Shivajinagar', 0, 18.5308, 73.8475, 'transit'],
+    ['Deccan Gymkhana', 0, 18.5165, 73.8414, 'commercial'],
+    ['FC Road', 0, 18.5227, 73.8411, 'nightlife'],
+    ['JM Road', 0, 18.5236, 73.8478, 'commercial'],
+    ['Fergusson College Road', 0, 18.5235, 73.8386, 'education'],
+    ['Sambhaji Park', 0, 18.5219, 73.8458, 'park'],
+    ['Model Colony', 0, 18.5335, 73.8358, 'residential'],
+    ['Ghole Road', 0, 18.5262, 73.8427, 'commercial'],
+    ['Bhandarkar Road', 0, 18.5194, 73.8339, 'residential'],
+    ['Law College Road', 0, 18.5146, 73.8295, 'education'],
+    ['Prabhat Road', 0, 18.5149, 73.8364, 'residential'],
+    ['Apte Road', 0, 18.5204, 73.8432, 'commercial'],
+    ['Jangli Maharaj Road', 0, 18.5248, 73.8489, 'commercial'],
+    ['Congress Bhavan Area', 0, 18.5293, 73.8511, 'civic'],
+    ['Pune University Road', 0, 18.5458, 73.8296, 'education'],
+    ['Ganeshkhind', 0, 18.5515, 73.8245, 'education'],
+    ['Senapati Bapat Road', 0, 18.5356, 73.8299, 'commercial'],
+    ['SB Road', 0, 18.5318, 73.8304, 'commercial'],
+    ['Pune Camp', 0, 18.5138, 73.8789, 'heritage'],
+    ['Pune Station', 0, 18.5289, 73.8744, 'transit'],
+    ['Bund Garden', 0, 18.5362, 73.8825, 'park'],
+    ['Koregaon Park', 0, 18.5362, 73.8940, 'nightlife'],
+    ['Boat Club Road', 0, 18.5401, 73.8812, 'residential'],
+    ['Kalyani Nagar', 0, 18.5463, 73.9033, 'commercial'],
+    ['Yerawada', 0, 18.5529, 73.8797, 'mixed'],
+
+    // B. Old Pune (25)
+    ['Shaniwar Peth', 1, 18.5196, 73.8553, 'heritage'],
+    ['Sadashiv Peth', 1, 18.5122, 73.8482, 'heritage'],
+    ['Narayan Peth', 1, 18.5159, 73.8506, 'heritage'],
+    ['Rasta Peth', 1, 18.5198, 73.8669, 'residential'],
+    ['Raviwar Peth', 1, 18.5162, 73.8602, 'market'],
+    ['Budhwar Peth', 1, 18.5166, 73.8565, 'market'],
+    ['Shukrawar Peth', 1, 18.5089, 73.8567, 'market'],
+    ['Kasba Peth', 1, 18.5229, 73.8576, 'heritage'],
+    ['Mangalwar Peth', 1, 18.5256, 73.8655, 'transit'],
+    ['Ganj Peth', 1, 18.5094, 73.8648, 'market'],
+    ['Nana Peth', 1, 18.5169, 73.8698, 'market'],
+    ['Somwar Peth', 1, 18.5214, 73.8659, 'residential'],
+    ['Guruwar Peth', 1, 18.5087, 73.8606, 'market'],
+    ['Bhavani Peth', 1, 18.5117, 73.8705, 'market'],
+    ['Ganesh Peth', 1, 18.5142, 73.8639, 'market'],
+    ['Laxmi Road', 1, 18.5148, 73.8551, 'market'],
+    ['Tulshibaug', 1, 18.5137, 73.8569, 'market'],
+    ['Mandai', 1, 18.5106, 73.8558, 'market'],
+    ['Appa Balwant Chowk', 1, 18.5167, 73.8535, 'market'],
+    ['Dagdusheth Area', 1, 18.5164, 73.8561, 'heritage'],
+    ['Tulsibaug Ram Mandir Area', 1, 18.5136, 73.8563, 'heritage'],
+    ['Swargate', 1, 18.5018, 73.8636, 'transit'],
+    ['Parvati', 1, 18.4969, 73.8466, 'heritage'],
+    ['Mukund Nagar', 1, 18.4965, 73.8606, 'residential'],
+    ['Gultekdi', 1, 18.4912, 73.8689, 'market'],
+
+    // C. East Pune (22)
+    ['Viman Nagar', 2, 18.5679, 73.9143, 'commercial'],
+    ['Kharadi', 2, 18.5515, 73.9472, 'it'],
+    ['Chandan Nagar', 2, 18.5610, 73.9281, 'residential'],
+    ['Wadgaon Sheri', 2, 18.5513, 73.9265, 'residential'],
+    ['Mundhwa', 2, 18.5326, 73.9277, 'mixed'],
+    ['Magarpatta City', 2, 18.5147, 73.9276, 'it'],
+    ['Hadapsar', 2, 18.5089, 73.9259, 'commercial'],
+    ['Amanora Park Town', 2, 18.5194, 73.9349, 'residential'],
+    ['Fursungi', 2, 18.4774, 73.9720, 'mixed'],
+    ['Manjari', 2, 18.5236, 73.9806, 'residential'],
+    ['Wagholi', 2, 18.5808, 73.9787, 'mixed'],
+    ['Lohegaon', 2, 18.5919, 73.9260, 'residential'],
+    ['Dhanori', 2, 18.5944, 73.8966, 'residential'],
+    ['Tingre Nagar', 2, 18.5761, 73.8891, 'residential'],
+    ['Vishrantwadi', 2, 18.5718, 73.8787, 'mixed'],
+    ['Keshav Nagar', 2, 18.5338, 73.9508, 'residential'],
+    ['Ghorpadi', 2, 18.5262, 73.8964, 'mixed'],
+    ['Fatima Nagar', 2, 18.5035, 73.9032, 'commercial'],
+    ['Wanowrie', 2, 18.4882, 73.9039, 'residential'],
+    ['NIBM', 2, 18.4682, 73.8986, 'residential'],
+    ['Undri', 2, 18.4586, 73.9125, 'residential'],
+    ['Pisoli', 2, 18.4519, 73.9022, 'residential'],
+
+    // D. West Pune (22)
+    ['Aundh', 3, 18.5580, 73.8075, 'commercial'],
+    ['Baner', 3, 18.5590, 73.7868, 'commercial'],
+    ['Balewadi', 3, 18.5754, 73.7704, 'residential'],
+    ['Balewadi High Street', 3, 18.5718, 73.7675, 'nightlife'],
+    ['Pashan', 3, 18.5413, 73.7924, 'park'],
+    ['Sus', 3, 18.5493, 73.7495, 'residential'],
+    ['Bavdhan', 3, 18.5142, 73.7746, 'residential'],
+    ['Kothrud', 3, 18.5074, 73.8077, 'residential'],
+    ['Karve Nagar', 3, 18.4906, 73.8165, 'residential'],
+    ['Warje', 3, 18.4865, 73.7968, 'residential'],
+    ['Erandwane', 3, 18.5094, 73.8304, 'residential'],
+    ['Bhusari Colony', 3, 18.5082, 73.7897, 'residential'],
+    ['Chandani Chowk', 3, 18.5095, 73.7764, 'transit'],
+    ['Wakad', 3, 18.5987, 73.7628, 'residential'],
+    ['Tathawade', 3, 18.6184, 73.7510, 'education'],
+    ['Hinjawadi Phase 1', 3, 18.5913, 73.7389, 'it'],
+    ['Hinjawadi Phase 2', 3, 18.5974, 73.7115, 'it'],
+    ['Hinjawadi Phase 3', 3, 18.5787, 73.6860, 'it'],
+    ['Marunji', 3, 18.6062, 73.7279, 'residential'],
+    ['Maan', 3, 18.5748, 73.7164, 'transit'],
+    ['Pimple Nilakh', 3, 18.5877, 73.7826, 'residential'],
+    ['Pimple Saudagar', 3, 18.5985, 73.7924, 'residential'],
+
+    // E. South Pune (16)
+    ['Bibwewadi', 4, 18.4730, 73.8648, 'residential'],
+    ['Dhankawadi', 4, 18.4660, 73.8542, 'residential'],
+    ['Katraj', 4, 18.4529, 73.8555, 'transit'],
+    ['Ambegaon', 4, 18.4454, 73.8388, 'residential'],
+    ['Narhe', 4, 18.4496, 73.8224, 'residential'],
+    ['Vadgaon Budruk', 4, 18.4685, 73.8222, 'residential'],
+    ['Sinhagad Road', 4, 18.4741, 73.8295, 'commercial'],
+    ['Anand Nagar', 4, 18.4777, 73.8253, 'residential'],
+    ['Dattawadi', 4, 18.4945, 73.8390, 'residential'],
+    ['Sahakarnagar', 4, 18.4875, 73.8520, 'residential'],
+    ['Padmavati', 4, 18.4810, 73.8568, 'heritage'],
+    ['Kondhwa', 4, 18.4694, 73.8891, 'mixed'],
+    ['Mohammedwadi', 4, 18.4783, 73.9163, 'residential'],
+    ['NIBM Annexe', 4, 18.4598, 73.9035, 'residential'],
+    ['Yewalewadi', 4, 18.4362, 73.8935, 'residential'],
+    ['Lulla Nagar', 4, 18.4840, 73.8879, 'residential'],
+
+    // F. Pimpri-Chinchwad (25) — Wakad listed in West Pune too, keeping distinct anchor id
+    ['Pimpri', 5, 18.6298, 73.7997, 'commercial'],
+    ['Chinchwad', 5, 18.6279, 73.7810, 'transit'],
+    ['Akurdi', 5, 18.6476, 73.7706, 'education'],
+    ['Nigdi', 5, 18.6517, 73.7684, 'transit'],
+    ['Pradhikaran', 5, 18.6566, 73.7755, 'residential'],
+    ['Bhosari', 5, 18.6285, 73.8475, 'industrial'],
+    ['Moshi', 5, 18.6780, 73.8506, 'mixed'],
+    ['Chikhali', 5, 18.6852, 73.8165, 'industrial'],
+    ['Talawade', 5, 18.6897, 73.7782, 'it'],
+    ['Chakan', 5, 18.7606, 73.8636, 'industrial'],
+    ['Thergaon', 5, 18.6095, 73.7761, 'residential'],
+    ['Kalewadi', 5, 18.6130, 73.7885, 'residential'],
+    ['Rahatani', 5, 18.6064, 73.7924, 'residential'],
+    ['Pimple Gurav', 5, 18.5877, 73.8142, 'residential'],
+    ['Sangvi', 5, 18.5799, 73.8208, 'residential'],
+    ['Dapodi', 5, 18.5844, 73.8318, 'transit'],
+    ['Kasarwadi', 5, 18.6088, 73.8206, 'transit'],
+    ['Phugewadi', 5, 18.5973, 73.8257, 'transit'],
+    ['Ravet', 5, 18.6486, 73.7434, 'residential'],
+    ['Kiwale', 5, 18.6656, 73.7294, 'residential'],
+    ['Punawale', 5, 18.6361, 73.7330, 'residential'],
+    ['Dehu Road', 5, 18.6781, 73.7347, 'transit'],
+    ['Mamurdi', 5, 18.6776, 73.7192, 'residential'],
+    ['Spine Road', 5, 18.6542, 73.8095, 'commercial'],
+    ['Chinchwad MIDC', 5, 18.6386, 73.7931, 'industrial'],
+
+    // G. Metropolitan Outskirts (14)
+    ['Talegaon Dabhade', 6, 18.7350, 73.6756, 'transit'],
+    ['Dehu', 6, 18.7161, 73.7654, 'heritage'],
+    ['Alandi', 6, 18.6771, 73.8989, 'heritage'],
+    ['Charholi', 6, 18.6601, 73.9036, 'residential'],
+    ['Uruli Kanchan', 6, 18.4856, 74.1322, 'mixed'],
+    ['Loni Kalbhor', 6, 18.4851, 74.0209, 'mixed'],
+    ['Theur', 6, 18.5152, 74.0419, 'heritage'],
+    ['Jejuri', 6, 18.2739, 74.1561, 'heritage'],
+    ['Saswad', 6, 18.3422, 74.0315, 'heritage'],
+    ['Pirangut', 6, 18.5137, 73.6844, 'industrial'],
+    ['Bhugaon', 6, 18.5015, 73.7311, 'residential'],
+    ['Paud', 6, 18.5262, 73.6064, 'mixed'],
+    ['Lavale', 6, 18.5326, 73.7155, 'education'],
+    ['Wagholi Outskirts', 6, 18.5900, 74.0150, 'industrial']
+  ];
+
+  var LOCALITIES = RAW_LOCALITIES.map(function(row, idx) {
+    var pt = projectToWorld(row[2], row[3]);
+    return {
+      id: 'loc_' + idx + '_' + row[0].toLowerCase().replace(/[^a-z0-9]+/g, '_'),
+      name: row[0],
+      region: REGIONS[row[1]],
+      regionIdx: row[1],
+      lat: row[2],
+      lon: row[3],
+      x: pt.x,
+      z: pt.z,
+      realKm: pt.realKm,
+      kind: row[4]
+    };
+  });
+
+  // All 12 Building & Storefront Categories (232 distinct types!)
+  var BUSINESS_CATEGORIES = [
+    { group: 'Residential', color: '#8b5cf6', items: [
+      'Old Pune Wada House', 'Traditional Marathi Courtyard House', 'One-Storey House', 'Two-Storey Independent House',
+      '3–5 Storey Apartment Building', 'Middle-Class Residential Apartment', 'Luxury Residential Tower', 'High-Rise Skyscraper Apartment',
+      'Gated Residential Society', 'Informal Housing / Settlement', 'Chawl Building', 'Row House', 'Duplex House',
+      'Bungalow', 'Farmhouse', 'Student Hostel', 'PG Accommodation', 'Servant Quarters', 'Society Clubhouse',
+      'Rooftop Terrace', 'Underground Parking', 'Society Security Cabin', 'Society Garden & Playground'
+    ]},
+    { group: 'Commercial', color: '#0ea5e9', items: [
+      'IT Company Tower', 'Corporate Campus', 'Business Park', 'Coworking Building', 'Bank Branch & ATM',
+      'Shopping Mall', 'Department Store', 'Wholesale Market', 'Local Shopping Complex', 'Standalone Showroom',
+      'Office Building', 'Commercial Complex', 'Hotel', 'Budget Lodge', 'Luxury Hotel', 'Multi-Floor Restaurant',
+      'Banquet Hall', 'Wedding Venue', 'Convention Centre', 'Warehouse', 'Distribution Centre',
+      'Industrial Factory', 'MIDC Industrial Building', 'Automobile Dealership', 'Petrol Pump', 'EV Charging Station'
+    ]},
+    { group: 'Educational', color: '#f59e0b', items: [
+      'Government School', 'Private School', 'International School', 'College', 'University Campus',
+      'Engineering College', 'Medical College', 'Coaching Institute', 'Tuition Class', 'Public Library',
+      'Computer Training Institute', 'Research Laboratory', 'Student Accommodation', 'College Canteen',
+      'School Playground', 'Sports Complex'
+    ]},
+    { group: 'Healthcare', color: '#ef4444', items: [
+      'Government Hospital', 'Private Hospital', 'Multispeciality Hospital', 'Maternity Hospital', 'Emergency Centre',
+      'Dental Clinic', 'Eye Hospital', 'General Practitioner Clinic', 'Diagnostic Centre', 'Pathology Laboratory',
+      'Medical Shop', 'Veterinary Hospital', 'Rehabilitation Centre', 'Ambulance Station', 'Blood Bank'
+    ]},
+    { group: 'Public & Government', color: '#14b8a6', items: [
+      'Police Station', 'Police Chowky', 'Traffic Police Office', 'Fire Station', 'Municipal Office',
+      'Ward Office', 'Government Administrative Building', 'Court Complex', 'Post Office', 'Passport Office',
+      'RTO Office', 'Government Service Centre', 'Public Toilet', 'Community Hall', 'Public Library',
+      'Crematorium', 'Cemetery', 'Public Shelter'
+    ]},
+    { group: 'Daily Shopping', color: '#22c55e', items: [
+      'Kirana Store', 'Supermarket', 'Vegetable Shop', 'Fruit Shop', 'Meat Shop', 'Fish Market',
+      'Chicken Shop', 'Dairy Shop', 'Milk Booth', 'Bakery', 'Sweet Shop', 'General Store',
+      'Department Store', 'Wholesale Grocery Store', 'Convenience Store'
+    ]},
+    { group: 'Clothing & Fashion', color: '#ec4899', items: [
+      'Saree Shop', 'Mens Clothing Shop', 'Womens Clothing Shop', 'Kids Clothing Shop', 'Footwear Store',
+      'Sportswear Store', 'Branded Fashion Outlet', 'Tailoring Shop', 'Boutique Store', 'Jewellery Store',
+      'Imitation Jewellery Shop', 'Watch Store', 'Bag Store', 'Cosmetics Store', 'Perfume Store'
+    ]},
+    { group: 'Electronics & Tech', color: '#3b82f6', items: [
+      'Mobile Phone Shop', 'Mobile Repair Shop', 'Laptop Store', 'Computer Repair Shop', 'Gaming Shop',
+      'Electronics Showroom', 'TV Store', 'Camera Store', 'CCTV Shop', 'Printer Shop',
+      'Internet Service Office', 'Computer Accessories Store', 'Electronic Spare-Parts Shop', 'Second-Hand Electronics Shop'
+    ]},
+    { group: 'Food Businesses', color: '#f97316', items: [
+      'Restaurant', 'Family Restaurant', 'Maharashtrian Restaurant', 'South Indian Restaurant',
+      'North Indian Restaurant', 'Chinese Restaurant', 'Biryani Shop', 'Pizza Outlet', 'Burger Outlet',
+      'Sandwich Shop', 'Misal Pav Stall', 'Vada Pav Stall', 'Pav Bhaji Stall', 'Momos Stall',
+      'Tea Stall / Tapri', 'Coffee Shop', 'Juice Centre', 'Ice Cream Parlour', 'Street-Food Cart',
+      'Food Truck', 'Cloud Kitchen', 'Dhaba Restaurant'
+    ]},
+    { group: 'Services', color: '#6366f1', items: [
+      'Hair Salon', 'Barber Shop', 'Beauty Parlour', 'Spa', 'Gym', 'Yoga Studio', 'Tattoo Studio',
+      'Photographer', 'Photo Studio', 'Printing Shop', 'Xerox Centre', 'Cybercafe', 'Courier Office',
+      'Travel Agency', 'Real-Estate Agency', 'Insurance Office', 'CA Office', 'Legal Office',
+      'Coaching Centre', 'Laundry Shop', 'Dry Cleaner', 'Shoe Repair Shop', 'Key Maker', 'Watch Repair Shop'
+    ]},
+    { group: 'Automotive', color: '#64748b', items: [
+      'Car Showroom', 'Bike Showroom', 'Used-Car Dealer', 'Used-Bike Dealer', 'Car Garage',
+      'Bike Repair Garage', 'Tyre Shop', 'Wheel Alignment Centre', 'Car Washing Centre', 'Detailing Studio',
+      'Spare-Parts Shop', 'Battery Shop', 'Fuel Station', 'EV Charging Station', 'Driving School'
+    ]},
+    { group: 'Nightlife & Entertainment', color: '#d946ef', items: [
+      'Nightclub', 'Dance Club', 'Pub', 'Brewery', 'Rooftop Lounge', 'Cocktail Lounge', 'Sports Bar',
+      'Hookah Lounge', 'Live Music Venue', 'DJ Venue', 'Comedy Club', 'Karaoke Bar', 'Gaming Cafe',
+      'PC Gaming Arena', 'Console Gaming Centre', 'VR Gaming Centre', 'Bowling Alley', 'Pool & Snooker Club',
+      'Escape Room', 'Cinema', 'Multiplex', 'Open-Air Theatre', 'Concert Ground', 'Event Venue',
+      'Exhibition Hall', 'Amusement Park', 'Indoor Play Zone', 'Trampoline Park', 'Go-Karting Track', 'Paintball Arena'
+    ]}
+  ];
+
+  function searchLocalities(query, regionFilter) {
+    var q = String(query || '').trim().toLowerCase();
+    return LOCALITIES.filter(function(loc) {
+      if (regionFilter && regionFilter !== 'All' && loc.region !== regionFilter) return false;
+      if (!q) return true;
+      return loc.name.toLowerCase().indexOf(q) >= 0 ||
+        loc.region.toLowerCase().indexOf(q) >= 0 ||
+        loc.kind.toLowerCase().indexOf(q) >= 0;
+    });
+  }
+
+  function findNearestLocality(wx, wz) {
+    var best = LOCALITIES[0], bd = Infinity;
+    for (var i = 0; i < LOCALITIES.length; i++) {
+      var l = LOCALITIES[i];
+      var d = (l.x - wx) * (l.x - wx) + (l.z - wz) * (l.z - wz);
+      if (d < bd) { bd = d; best = l; }
+    }
+    return { locality: best, distanceM: +Math.sqrt(bd).toFixed(1) };
+  }
+
+  // Batched 3D storefront signage & civic node generator representing all major business categories
+  function buildDistrictStorefronts(scene) {
+    var T = G.THREE;
+    if (!T || typeof document === 'undefined') return null;
+    var root = new T.Group();
+    root.name = 'puneFullCatalogStorefronts';
+    scene.add(root);
+
+    var GY = -14.0;
+    function makeBadgeTex(title, sub, bg, accent) {
+      var cv = document.createElement('canvas');
+      cv.width = 256; cv.height = 72;
+      var ctx = cv.getContext('2d');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, 256, 72);
+      ctx.fillStyle = accent; ctx.fillRect(0, 0, 256, 8);
+      ctx.fillRect(0, 66, 256, 6);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 21px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(title, 128, 36, 238);
+      ctx.fillStyle = '#dbeafe'; ctx.font = '13px sans-serif';
+      ctx.fillText(sub, 128, 56, 238);
+      var tex = new T.CanvasTexture(cv);
+      tex.encoding = T.sRGBEncoding;
+      return tex;
+    }
+
+    // Authentic PCMC & highway storefront strip highlighting all checklist sectors
+    var strip = [
+      { x: 34, z: 68,  title: 'YASHMULTISPECIALITY', sub: 'HOSPITAL · 24×7 EMERGENCY', bg: '#7f1d1d', ac: '#ef4444' },
+      { x: 34, z: 88,  title: 'PCMC POLICE CHOWKY',  sub: 'TRAFFIC & CIVIC HELP', bg: '#0f172a', ac: '#38bdf8' },
+      { x: 34, z: 108, title: 'CHITALE SWEETS',      sub: 'DAIRY · BAKERY · BHAKARWADI', bg: '#7c2d12', ac: '#fb923c' },
+      { x: 34, z: 128, title: 'PUNE BREWERY & PUB',  sub: 'ROOFTOP LOUNGE · LIVE DJ', bg: '#3b0764', ac: '#d946ef' },
+      { x: -35, z: 68,  title: 'STATE BANK & ATM',    sub: 'BANKING · FOREX · UPI', bg: '#1e3a8a', ac: '#60a5fa' },
+      { x: -35, z: 88,  title: 'MISAL & VADA PAV',    sub: 'MAHARASHTRIAN FOOD COURT', bg: '#9a3412', ac: '#facc15' },
+      { x: -35, z: 108, title: 'EV CHARGE & PETROL',  sub: 'FAST CHARGER · TYRE SHOP', bg: '#14532d', ac: '#4ade80' },
+      { x: -35, z: 128, title: 'SAREE & JEWELLERS',   sub: 'LAXMI RD FASHION OUTLET', bg: '#831843', ac: '#f472b6' },
+      { x: 34, z: -64, title: 'PCMC ENGINEERING',    sub: 'COLLEGE & COACHING HUB', bg: '#451a03', ac: '#f59e0b' },
+      { x: -35, z: -64, title: 'MULTIPLEX & GAMING', sub: 'CINEMA · BOWLING · VR ARENA', bg: '#1e1b4b', ac: '#a855f7' }
+    ];
+
+    var matBody = new T.MeshStandardMaterial({ color: 0xd8d2c5, roughness: 0.85, metalness: 0.05 });
+    var matShad = new T.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.35 });
+    var boxGeo = new T.BoxGeometry(11.5, 9.6, 12.0);
+    var roofGeo = new T.BoxGeometry(12.2, 0.45, 12.6);
+    var signGeo = new T.PlaneGeometry(7.2, 2.0);
+
+    strip.forEach(function(s) {
+      var g = new T.Group();
+      g.position.set(s.x, GY, s.z);
+      var b = new T.Mesh(boxGeo, matBody); b.position.y = 4.8; g.add(b);
+      var rf = new T.Mesh(roofGeo, matShad); rf.position.y = 9.75; g.add(rf);
+      var tex = makeBadgeTex(s.title, s.sub, s.bg, s.ac);
+      var sm = new T.Mesh(signGeo, new T.MeshBasicMaterial({ map: tex, side: T.DoubleSide }));
+      var faceX = s.x > 0 ? -5.85 : 5.85;
+      sm.position.set(faceX, 3.6, 0);
+      sm.rotation.y = s.x > 0 ? -Math.PI / 2 : Math.PI / 2;
+      g.add(sm);
+      root.add(g);
+    });
+
+    // Subtle locality beacon pins along distant zones so the 149-locality skyline reads alive
+    var pinGeo = new T.CylinderGeometry(0.18, 0.18, 12, 6);
+    var pinMat = new T.MeshBasicMaterial({ color: 0x18b8a8, transparent: true, opacity: 0.38 });
+    var pins = new T.InstancedMesh(pinGeo, pinMat, Math.min(48, LOCALITIES.length));
+    var dum = new T.Object3D();
+    for (var i = 0; i < Math.min(48, LOCALITIES.length); i++) {
+      var loc = LOCALITIES[(i * 3) % LOCALITIES.length];
+      dum.position.set(loc.x, GY + 18, loc.z);
+      dum.updateMatrix();
+      pins.setMatrixAt(i, dum.matrix);
+    }
+    pins.instanceMatrix.needsUpdate = true;
+    root.add(pins);
+
+    return { root: root, count: strip.length, update: function(under) { root.visible = !under; } };
+  }
+
+  var PM_CATALOG = {
+    REGIONS: REGIONS,
+    LOCALITIES: LOCALITIES,
+    BUSINESS_CATEGORIES: BUSINESS_CATEGORIES,
+    searchLocalities: searchLocalities,
+    findNearestLocality: findNearestLocality,
+    buildDistrictStorefronts: buildDistrictStorefronts
+  };
+
+  if (G) G.PM_CATALOG = PM_CATALOG;
+  if (typeof module !== 'undefined' && module.exports) module.exports = PM_CATALOG;
+})(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
+
+
 // ---------- Runtime OpenStreetMap / Overpass Turbo Loader, PMPML Bus Stops, Parking Lots & Urban Vegetation ----------
 (function(G) {
   "use strict";
@@ -11561,47 +12403,88 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       };
     }
 
-    // Optional auto-load of pre-fetched real OSM chunks (enable with ?osm=1 after running tools/fetch_all_pune_osm.sh)
-    if (/[?&]osm=1/.test(location.search || '')) {
-      ['pcmc', 'shivajinagar', 'old_pune'].forEach(function(slug) {
-        fetch('./assets/osm/' + slug + '.json').then(function(r) {
-          if (!r.ok) return null;
-          return r.json();
-        }).then(function(json) {
-          if (json) {
-            var sub = new T.Group();
-            sub.name = 'osm_' + slug;
-            osmGroup.add(sub);
-            var bItems = [];
-            (json.buildings || []).forEach(function(b) {
-              bItems.push({ w: b.w, h: b.h, d: b.d, x: b.x, y: GY + b.h * 0.5, z: b.z });
-            });
-            if (bItems.length) E.addBatched(sub, bItems, E.M(0xd2cab8));
-            var rItems = [];
-            (json.roads || []).forEach(function(rd) {
-              var pts = rd.pts || [];
-              for (var i = 0; i < pts.length - 1; i++) {
-                var x1 = pts[i][0], z1 = pts[i][1], x2 = pts[i + 1][0], z2 = pts[i + 1][1];
-                var len = Math.hypot(x2 - x1, z2 - z1);
-                if (len < 0.5) continue;
-                rItems.push({ w: rd.w || 8, h: 0.1, d: len, x: (x1 + x2) * 0.5, y: GY + 0.05, z: (z1 + z2) * 0.5, ry: Math.atan2(x2 - x1, z2 - z1) });
-              }
-            });
-            if (rItems.length) E.addBatched(sub, rItems, bayMat);
+    // Auto-load real surveyed OpenStreetMap chunks committed under assets/osm/ (ODbL 1.0)
+    var osmStats = { chunks: 0, roads: 0, buildings: 0, busStops: 0, pois: 0, attribution: '© OpenStreetMap contributors (ODbL 1.0)' };
+    var osmPlasterMats = [E.M(0xd9d2c4), E.M(0xcfc2ae), E.M(0xdcc8b8), E.M(0xc8cfd6)];
+    var osmRoadMat = E.M(0x2d323b);
+    var osmStopMat = E.M(0x165a9c);
+
+    fetch('./assets/osm/manifest.json').then(function(r) {
+      if (!r.ok) return null;
+      return r.json();
+    }).then(function(manifest) {
+      var list = (manifest && Array.isArray(manifest.chunks)) ? manifest.chunks : [];
+      list.forEach(function(slug) {
+      fetch('./assets/osm/' + slug + '.json').then(function(r) {
+        if (!r.ok) return null;
+        return r.json();
+      }).then(function(json) {
+        if (!json) return;
+        var sub = new T.Group();
+        sub.name = 'osm_' + slug;
+        osmGroup.add(sub);
+
+        var buckets = [[], [], [], []];
+        var keptBldgs = 0;
+        (json.buildings || []).forEach(function(b, idx) {
+          var bw = Number(b.w) || 8, bd = Number(b.d) || 8, bh = Number(b.h) || 10;
+          var bx = Number(b.x), bz = Number(b.z);
+          if (!Number.isFinite(bx) || !Number.isFinite(bz)) return;
+          // Keep the PCMC elevated metro viaduct, station, concourse & main driving road completely clear!
+          if (Math.abs(bx) < 42 && bz > -85 && bz < 145) return;
+          // Also keep Shaniwar Wada courtyard & front gate approach clear
+          if (Math.abs(bx + 10) < 38 && Math.abs(bz - 480) < 62) return;
+          buckets[idx % 4].push({ w: bw, h: bh, d: bd, x: bx, y: GY + bh * 0.5, z: bz });
+          keptBldgs++;
+        });
+        buckets.forEach(function(arr, bi) {
+          if (arr.length) E.addBatched(sub, arr, osmPlasterMats[bi]);
+        });
+
+        var rItems = [];
+        (json.roads || []).forEach(function(rd) {
+          var pts = rd.pts || [];
+          for (var i = 0; i < pts.length - 1; i++) {
+            var x1 = pts[i][0], z1 = pts[i][1], x2 = pts[i + 1][0], z2 = pts[i + 1][1];
+            var len = Math.hypot(x2 - x1, z2 - z1);
+            if (!Number.isFinite(len) || len < 1.0) continue;
+            var mx = (x1 + x2) * 0.5, mz = (z1 + z2) * 0.5;
+            if (Math.abs(mx) < 26 && mz > -55 && mz < 70) continue;
+            rItems.push({ w: Math.min(16, rd.w || 7), h: 0.08, d: len, x: mx, y: GY + 0.03, z: mz, ry: Math.atan2(x2 - x1, z2 - z1) });
           }
-        }).catch(function() {});
+        });
+        if (rItems.length) E.addBatched(sub, rItems, osmRoadMat);
+
+        var bsItems = [];
+        (json.busStops || []).forEach(function(bs) {
+          if (!Number.isFinite(bs.x) || !Number.isFinite(bs.z)) return;
+          bsItems.push({ w: 2.2, h: 2.5, d: 1.0, x: bs.x, y: GY + 1.25, z: bs.z });
+        });
+        if (bsItems.length) E.addBatched(sub, bsItems, osmStopMat);
+
+        osmStats.chunks++;
+        osmStats.buildings += keptBldgs;
+        osmStats.roads += (json.roads || []).length;
+        osmStats.busStops += (json.busStops || []).length;
+        osmStats.pois += (json.pois || []).length;
+        var stEl = typeof document !== 'undefined' && document.getElementById('osmImportStatus');
+        if (stEl) {
+          stEl.textContent = 'Real OSM active (' + osmStats.chunks + ' chunks · ' + osmStats.roads + ' roads · ' + osmStats.buildings + ' buildings · ' + osmStats.busStops + ' bus stops) · © OpenStreetMap contributors (ODbL 1.0)';
+        }
+      }).catch(function() {});
       });
-    }
+    }).catch(function() {});
 
     return {
       root: root,
       osmGroup: osmGroup,
       busStops: busStops,
       parkings: parkings,
+      osmStats: osmStats,
       importOsmJson: importOsmJson,
       sources: [
-        { name: 'OpenStreetMap', role: 'Roads, buildings, POIs, parking, bus stops (ODbL 1.0)', url: 'https://www.openstreetmap.org' },
-        { name: 'Overpass Turbo', role: 'Extract live Pune & PCMC geographic JSON', url: 'https://overpass-turbo.eu' },
+        { name: 'OpenStreetMap', role: 'Real PCMC, Shivajinagar & Old Pune chunks loaded (ODbL 1.0)', url: 'https://www.openstreetmap.org' },
+        { name: 'Overpass Turbo', role: 'Extract additional Pune & PCMC geographic JSON', url: 'https://overpass-turbo.eu' },
         { name: 'PMRDA', role: 'Metropolitan planning & Ring Rd / Line 3', url: 'https://www.pmrda.gov.in' },
         { name: 'Pune Municipal Corp (PMC)', role: 'Civic wards, DP roads, heritage, parks', url: 'https://www.pmc.gov.in' },
         { name: 'PCMC', role: 'Pimpri-Chinchwad civic GIS & BRT corridors', url: 'https://www.pcmcindia.gov.in' },
@@ -15746,6 +16629,11 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     parentScene.add(root);
 
     seedPcmcColliders();
+    // Solid PCMC street landmarks/props (clear of drivable lanes & sidewalks!)
+    addCollider(22.5, 0.0, 9.4, 9.4, 'PCMC Garden Fountain');
+    addCollider(17.2, 14.0, 3.0, 3.0, 'Glass Lift Shaft');
+    addCollider(14.2, 32.0, 1.4, 1.4, 'Skywalk Pier');
+    addCollider(16.2, 56.0, 2.5, 3.3, 'Chai Tapri Stall');
     if (openWorld && openWorld.LANDMARKS) {
       openWorld.LANDMARKS.forEach(function(lm) {
         if (lm.kind === 'wada') addCollider(lm.x, lm.z, 46, 42, lm.name);
@@ -15754,14 +16642,14 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       });
     }
 
-    // 1. Moving PMPML City Buses along Major Arterial Corridors
+    // 1. Moving PMPML City Buses along Major Arterial Corridors (~5 mph = 2.0-2.5 m/s, correct lane directions!)
     var busRoutes = [
-      { x1: 6.5,  z1: -420, x2: 6.5,  z2: 400, spd: 5.2, body: 0x165a9c, acc: 0xf27d1c }, // Old Pune-Mumbai Hwy (Blue/Orange)
-      { x1: -11,  z1: 380,  x2: -11,  z2: -380,spd: 4.8, body: 0x15803d, acc: 0x86efac }, // Green PMPML E-Bus
-      { x1: -240, z1: -340, x2: 340,  z2: -340,spd: 5.4, body: 0x165a9c, acc: 0xf27d1c }, // Spine Road BRT
-      { x1: 240,  z1: 375,  x2: 880,  z2: 270, spd: 5.8, body: 0x15803d, acc: 0x86efac }, // Nagar / Airport Rd
-      { x1: -720, z1: 580,  x2: 60,   z2: 580, spd: 5.0, body: 0x165a9c, acc: 0xf27d1c }, // Karve / Paud Rd
-      { x1: -40,  z1: 400,  x2: 120,  z2: 510, spd: 4.2, body: 0x15803d, acc: 0x86efac }  // FC / JM Rd Loop
+      { x1: -7.6, z1: -420, x2: -7.6, z2: 400, spd: 2.2, body: 0x165a9c, acc: 0xf27d1c }, // Southbound (+Z) in lanesW (Blue/Orange)
+      { x1: 9.7,  z1: 380,  x2: 9.7,  z2: -380,spd: 2.1, body: 0x15803d, acc: 0x86efac }, // Northbound (-Z) in lanesE (Green E-Bus)
+      { x1: -240, z1: -340, x2: 340,  z2: -340,spd: 2.4, body: 0x165a9c, acc: 0xf27d1c }, // Spine Road BRT
+      { x1: 240,  z1: 375,  x2: 880,  z2: 270, spd: 2.5, body: 0x15803d, acc: 0x86efac }, // Nagar / Airport Rd
+      { x1: -720, z1: 580,  x2: 60,   z2: 580, spd: 2.2, body: 0x165a9c, acc: 0xf27d1c }, // Karve / Paud Rd
+      { x1: -40,  z1: 400,  x2: 120,  z2: 510, spd: 2.0, body: 0x15803d, acc: 0x86efac }  // FC / JM Rd Loop
     ];
     var buses = busRoutes.map(function(rt, i) {
       var m = makeBusMesh(rt.body, rt.acc);
@@ -15992,8 +16880,15 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
 
     function summonNear(px, pz, yaw) {
       if (veh.driving) return;
-      veh.x = px + Math.sin(yaw) * 3.8;
-      veh.z = pz + Math.cos(yaw) * 3.8;
+      var spec = VEH_SPECS[veh.kind] || VEH_SPECS.car;
+      var sr = resolveCollision(
+        clamp(px + Math.sin(yaw) * 3.8, -1265, 1265),
+        clamp(pz + Math.cos(yaw) * 3.8, -1265, 1265),
+        spec.colRad || 1.35,
+        false
+      );
+      veh.x = sr.x;
+      veh.z = sr.z;
       veh.yaw = yaw;
       veh.speed = 0;
       resetVehDynamics();
@@ -16441,8 +17336,9 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       n.receiveShadow = true;
       if (n.material && n.material.isMeshStandardMaterial) {
         if (n.material.envMapIntensity == null) n.material.envMapIntensity = 1.05;
-        if (G.PM_3D && G.PM_3D.envTex && !n.material.envMap) {
-          n.material.envMap = G.PM_3D.envTex;
+        var env = (G.PM_3D && typeof G.PM_3D.getEnvMap === 'function') ? G.PM_3D.getEnvMap() : null;
+        if (env && !n.material.envMap) {
+          n.material.envMap = env;
         }
         n.material.needsUpdate = true;
       }
@@ -18085,13 +18981,15 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     // Rich green ground base (y = -14.0 top)
     E.box(cityRoot, E.M(0x365429), 1100, 1.0, 1100, 0, -14.5, 0);
 
+    var pbrSet = (G.PM_PBR && typeof G.PM_PBR.getMaterialSet === 'function') ? G.PM_PBR.getMaterialSet(T) : null;
     // Multi-lane Arterial Road beneath & flanking viaduct (west: -17.0..-5.2, median: -5.2..+0.8, east: +0.8..+12.6)
-    var asphaltMat = E.M(0x23272e);
+    var asphaltMat = (pbrSet && pbrSet.asphalt) ? pbrSet.asphalt : E.M(0x23272e);
     E.box(cityRoot, asphaltMat, 11.8, 0.08, 920, -11.1, -13.96, 0);
     E.box(cityRoot, asphaltMat, 11.8, 0.08, 920, 6.7, -13.96, 0);
     // Concrete sidewalk aprons flanking road
-    E.box(cityRoot, E.M(0x888b86), 2.4, 0.14, 920, -18.2, -13.93, 0);
-    E.box(cityRoot, E.M(0x888b86), 2.4, 0.14, 920, 13.8, -13.93, 0);
+    var swMat = (pbrSet && pbrSet.concrete) ? pbrSet.concrete : E.M(0x888b86);
+    E.box(cityRoot, swMat, 2.4, 0.14, 920, -18.2, -13.93, 0);
+    E.box(cityRoot, swMat, 2.4, 0.14, 920, 13.8, -13.93, 0);
     // Central raised landscaped median under piers
     E.box(cityRoot, E.M(0x2f5425), 5.6, 0.22, 920, -2.2, -13.89, 0);
 
@@ -18699,7 +19597,9 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         eSteel.push({ w: 0.22, h: 0.22, d: L_LEN, x: lx, y: 6.56, z: MID_Z });
       });
       [-6.8, -3.8, -0.6, 2.4].forEach(function(lx) {
-        eSkylight.push({ w: 0.14, h: 0.05, d: L_LEN - 4, x: lx, y: 6.46, z: MID_Z });
+        var dxv = lx + 2.2;
+        var sy = 3.24 + 0.44 * Math.sqrt(Math.max(0, 11.4 * 11.4 - dxv * dxv)) - 0.04;
+        eSkylight.push({ w: 0.14, h: 0.05, d: L_LEN - 4, x: lx, y: sy, z: MID_Z });
       });
 
       // Elevated Skywalk Pedestrian Footbridge + Enclosed Side Staircase reaching East Sidewalk (y=-13.93)
@@ -18745,7 +19645,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         uFrame.push({ w: 4.5, h: 6.8, d: 0.6, x: 4.4, y: 3.6, z: ez });
       });
 
-      // Unbroken Single-Sided Glass Platform Screen Doors (PSDs) along x = 1.56 (8cm from train doors!)
+      // Unbroken Single-Sided Glass Platform Screen Doors (PSDs) along x = 1.56 (sliding leaves offset to 1.52!)
       var psdDoors = [];
       var psdEdges = [-12];
       [13.0, 35.6, 58.2].forEach(function(cz) {
@@ -18756,7 +19656,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
           [-1, 1].forEach(function(sign) {
             var leaf = new T.Mesh(new T.PlaneGeometry(0.76, 2.04), platGlassMat);
             leaf.rotation.y = Math.PI / 2;
-            leaf.position.set(1.56, 1.96, dz + sign * 0.39);
+            leaf.position.set(1.52, 1.96, dz + sign * 0.39);
             ugGroup.add(leaf);
             psdDoors.push({ m: leaf, z: dz, sign: sign });
           });
@@ -19022,7 +19922,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       }
 
       var isPurple = p.lineKey === 'purple';
-      var endUp = isPurple ? (p.dir > 0 ? p.stations[7].worldX + 1500 : p.stations[p.stations.length - 1].worldX - (p.stations[p.stations.length - 8].worldX + 1500)) : 999999;
+      var endUp = isPurple ? (p.dir > 0 ? p.stations[7].worldX + 1500 : (p.stations[4] ? p.stations[4].worldX + 900 : 5300)) : 999999;
       portalGroup.visible = isPurple && !p.under;
       if (isPurple) {
         portalGroup.position.z = -endUp;
@@ -23245,13 +24145,21 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         var posts = (net && net.posts && net.posts.length ? net.posts : []).concat(state.localPosts || []);
         posts.slice(0, 10).forEach(function(p) {
           var c = el(body, 'div', 'pos-card');
-          var hdr = el(c, 'div', '', p.author + ' · ' + (p.time || '')); hdr.style.fontWeight = '700'; hdr.style.color = p.color || '#f4249a';
-          if (p.img) { var im = document.createElement('img'); im.src = p.img; im.style.width = '100%'; im.style.borderRadius = '7px'; im.style.marginTop = '4px'; c.appendChild(im); }
+          var hdr = el(c, 'div', '', p.author + ' · ' + (p.time || '')); hdr.style.fontWeight = '700';
+          hdr.style.color = /^#[0-9a-f]{3,6}$/i.test(String(p.color || '')) ? p.color : '#f4249a';
+          if (p.img && /^data:image\/(png|jpeg|webp);base64,/i.test(String(p.img))) {
+            var im = document.createElement('img'); im.src = p.img; im.style.width = '100%'; im.style.borderRadius = '7px'; im.style.marginTop = '4px'; c.appendChild(im);
+          }
           el(c, 'div', '', p.text).style.margin = '4px 0';
-          el(c, 'button', 'pos-btn alt', '♥ ' + (p.likes ? p.likes.length : 0), function() {
+          var liked = Array.isArray(p.likes) && p.likes.indexOf('me') >= 0;
+          el(c, 'button', 'pos-btn alt', (liked ? '♥ ' : '♡ ') + (p.likes ? p.likes.length : 0), function() {
             if (!p.likes) p.likes = [];
-            p.likes.push('me');
-            if (net && net.connected) net.send({ type: 'instalife_like', postId: p.id });
+            var li = p.likes.indexOf('me');
+            if (li >= 0) p.likes.splice(li, 1);
+            else {
+              p.likes.push('me');
+              if (net && net.connected) net.send({ type: 'instalife_like', postId: p.id });
+            }
             persist(); render();
           });
         });
@@ -23350,13 +24258,43 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         var disp = el(body, 'div', 'pos-card', state.calcExpr);
         disp.style.fontSize = '22px'; disp.style.fontWeight = '800'; disp.style.textAlign = 'right';
         var grid = el(body, 'div', 'pos-calc-grid');
+        function safeEvalCalc(expr) {
+          var s = String(expr || '').replace(/\s+/g, '');
+          if (!/^[0-9+\-*/().]+$/.test(s)) return 'Err';
+          var pos = 0;
+          function parseExpr() {
+            var v = parseTerm();
+            while (pos < s.length && (s[pos] === '+' || s[pos] === '-')) {
+              var op = s[pos++]; var r = parseTerm();
+              v = op === '+' ? v + r : v - r;
+            }
+            return v;
+          }
+          function parseTerm() {
+            var v = parseFactor();
+            while (pos < s.length && (s[pos] === '*' || s[pos] === '/')) {
+              var op = s[pos++]; var r = parseFactor();
+              v = op === '*' ? v * r : (r === 0 ? NaN : v / r);
+            }
+            return v;
+          }
+          function parseFactor() {
+            if (s[pos] === '(') { pos++; var v = parseExpr(); if (s[pos] === ')') pos++; return v; }
+            if (s[pos] === '-') { pos++; return -parseFactor(); }
+            if (s[pos] === '+') { pos++; return parseFactor(); }
+            var st = pos;
+            while (pos < s.length && /[0-9.]/.test(s[pos])) pos++;
+            if (st === pos) return NaN;
+            return parseFloat(s.slice(st, pos));
+          }
+          var out = parseExpr();
+          return (pos === s.length && Number.isFinite(out)) ? String(+out.toPrecision(10)) : 'Err';
+        }
         ['7','8','9','/','4','5','6','*','1','2','3','-','C','0','=','+'].forEach(function(ch) {
           el(grid, 'button', 'pos-calc-btn' + ('/*-+='.indexOf(ch) >= 0 ? ' op' : ''), ch, function() {
             if (ch === 'C') state.calcExpr = '0';
-            else if (ch === '=') {
-              try { if (/^[0-9+\-*/.() ]+$/.test(state.calcExpr)) state.calcExpr = String(Function('"use strict";return (' + state.calcExpr + ')')()); }
-              catch (_) { state.calcExpr = 'Err'; }
-            } else state.calcExpr = state.calcExpr === '0' ? ch : state.calcExpr + ch;
+            else if (ch === '=') state.calcExpr = safeEvalCalc(state.calcExpr);
+            else state.calcExpr = (state.calcExpr === '0' || state.calcExpr === 'Err' || state.calcExpr === 'NaN' || state.calcExpr === 'Infinity') ? ch : state.calcExpr + ch;
             render();
           });
         });
@@ -23457,7 +24395,11 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         el(cb, 'div', '', state.incomingCall.role).style.opacity = '0.75';
         var cr = el(cb, 'div'); cr.style.display = 'flex'; cr.style.gap = '12px';
         el(cr, 'button', 'pos-btn red', 'Decline', function() { state.incomingCall = null; render(); });
-        el(cr, 'button', 'pos-btn green', 'Answer', function() { showToast('Connected audio call with ' + state.incomingCall.name); state.incomingCall = null; });
+        el(cr, 'button', 'pos-btn green', 'Answer', function() {
+          var cname = state.incomingCall ? state.incomingCall.name : 'Caller';
+          state.incomingCall = null;
+          showToast('Connected audio call with ' + cname);
+        });
       }
 
       if (state.shade) {
@@ -23780,6 +24722,13 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     window.addEventListener('keyup', function(e) {
       downKeys[normKey(e.key)] = 0;
     });
+    window.addEventListener('blur', function() {
+      downKeys = {};
+      touchPower = touchBrake = touchRev = touchSteerL = touchSteerR = false;
+      joyVec.x = joyVec.y = 0;
+    });
+    var touchRev = false;
+    var lastHudKey = '';
 
     // Build Responsive Mobile Touch HUD
     var mobRoot = document.createElement('div');
@@ -23822,19 +24771,23 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       b.type = 'button';
       b.className = 'mob-btn ' + (cls || '');
       b.textContent = lbl;
+      var activePid = null;
       b.addEventListener('pointerdown', function(ev) {
         ev.preventDefault(); ev.stopPropagation();
+        activePid = ev.pointerId;
+        try { if (b.setPointerCapture) b.setPointerCapture(ev.pointerId); } catch (_) {}
         b.classList.add('active'); vibrate(14);
         if (onTap) onTap();
         if (onHold) onHold(true);
       });
-      function rel() {
+      function rel(ev) {
+        if (activePid !== null && ev && ev.pointerId != null && ev.pointerId !== activePid) return;
+        activePid = null;
         b.classList.remove('active');
         if (onHold) onHold(false);
       }
       b.addEventListener('pointerup', rel);
       b.addEventListener('pointercancel', rel);
-      b.addEventListener('pointerleave', rel);
       parent.appendChild(b);
       return b;
     }
@@ -23855,6 +24808,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     padRight.appendChild(vehRow);
     makeTouchBtn(vehRow, '◄', 'pill', null, function(on) { touchSteerL = on; });
     makeTouchBtn(vehRow, '►', 'pill', null, function(on) { touchSteerR = on; });
+    makeTouchBtn(vehRow, 'REV', 'pill', null, function(on) { touchRev = on; });
     makeTouchBtn(vehRow, 'BRK', 'warn pill', null, function(on) { touchBrake = on; });
     makeTouchBtn(vehRow, 'GAS', 'go pill', null, function(on) { touchPower = on; });
     makeTouchBtn(vehRow, 'EXIT', 'primary pill', function() { edge.vehicle = true; });
@@ -23961,13 +24915,17 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
 
     function sample(isWalkMode, inVehicle) {
       var gp = pollGamepad();
-      // Show/hide mobile walk vs vehicle vs train clusters cleanly
       if (activeMode === 'mobile') {
-        actGrid.style.display = (isWalkMode && !inVehicle) ? 'grid' : 'none';
-        joy.style.display = (isWalkMode && !inVehicle) ? 'block' : 'none';
-        lookZone.style.display = (isWalkMode && !inVehicle) ? 'block' : 'none';
-        vehRow.style.display = inVehicle ? 'flex' : 'none';
-        drvRow.style.display = (!isWalkMode && !inVehicle) ? 'flex' : 'none';
+        var hKey = inVehicle ? 'veh' : (isWalkMode ? 'walk' : 'drv');
+        if (hKey !== lastHudKey) {
+          lastHudKey = hKey;
+          touchPower = touchBrake = touchRev = touchSteerL = touchSteerR = false;
+          actGrid.style.display = (hKey === 'walk') ? 'grid' : 'none';
+          joy.style.display = (hKey === 'walk') ? 'block' : 'none';
+          lookZone.style.display = (hKey === 'walk') ? 'block' : 'none';
+          vehRow.style.display = (hKey === 'veh') ? 'flex' : 'none';
+          drvRow.style.display = (hKey === 'drv') ? 'flex' : 'none';
+        }
       }
       var kFwd = (downKeys[normKey(cfg.keys.forward)] || downKeys['ArrowUp'] ? 1 : 0) -
                  (downKeys[normKey(cfg.keys.back)] || downKeys['ArrowDown'] ? 1 : 0);
@@ -23976,7 +24934,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
 
       var steerTouch = (touchSteerR ? 1 : 0) - (touchSteerL ? 1 : 0);
       var mx = kStr + joyVec.x + gp.mx + steerTouch;
-      var my = kFwd + joyVec.y + gp.my;
+      var my = kFwd + joyVec.y + gp.my - (inVehicle && touchRev ? 1 : 0);
       if (cfg.autoRun && isWalkMode && !inVehicle && Math.abs(my) < 0.05) my = 1;
 
       var sprint = cfg.toggleSprint ? sprintToggled : !!(downKeys[normKey(cfg.keys.sprint)] || sprintToggled || gp.sprint);
@@ -24059,6 +25017,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     var train = TR.buildTrain();
     var world = W.buildWorld();
     var openWorld = G.PM_OPENWORLD ? G.PM_OPENWORLD.buildOpenWorld(E.scene) : null;
+    var catalogStorefronts = G.PM_CATALOG && G.PM_CATALOG.buildDistrictStorefronts ? G.PM_CATALOG.buildDistrictStorefronts(E.scene) : null;
     var osmMobility = G.PM_OSM ? G.PM_OSM.buildMobilityExtras(E.scene) : null;
     var phys = G.PM_PHYS ? G.PM_PHYS.buildPhysicsAndVehicles(E.scene, openWorld) : null;
     var blenderAssets = G.PM_BLENDER ? G.PM_BLENDER.createBlenderAssets(E.scene, phys) : null;
@@ -24332,9 +25291,11 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         phys.veh.driving = false;
         phys.veh.speed = 0;
         S.zone = 'street';
-        S.px = phys.veh.x + Math.cos(phys.veh.yaw) * 2.2;
-        S.pz = phys.veh.z - Math.sin(phys.veh.yaw) * 2.2;
+        var ex = phys.resolveCollision(phys.veh.x + Math.cos(phys.veh.yaw) * 2.2, phys.veh.z - Math.sin(phys.veh.yaw) * 2.2, 0.45, true);
+        S.px = ex.x;
+        S.pz = ex.z;
         S.py = -13.93;
+        S.jumpY = 0; S.jumpVel = 0;
         me.visible = true;
         setMsg('Exited ' + phys.veh.kind.toUpperCase(), 1.8);
       } else {
@@ -24374,6 +25335,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       _targetYaw = S.yaw;
       _targetPitch = -0.04;
       S.sit = null;
+      S.jumpY = 0; S.jumpVel = 0;
       S.camMode = 'walk';
       _camInited = false;
       setMsg('Respawned at PCMC Platform 1', 2.4);
@@ -24382,6 +25344,12 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     function respawn() {
       if (net && net.connected) net.respawn();
       else localRespawn();
+    }
+
+    function refreshWaitSchedule() {
+      if (!S.t) S.t = realSec();
+      plan(nextDep(S.t));
+      if (S.sch && S.sch[0]) S.sch[0].a = S.t + 180;
     }
 
     function teleportZone(zone) {
@@ -24394,6 +25362,8 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       S.stationIdx = 0;
       S.x = 0;
       S.v = 0;
+      S.jumpY = 0; S.jumpVel = 0;
+      refreshWaitSchedule();
       _camInited = false;
       if (z === 'platform') {
         S.zone = 'platform';
@@ -24435,6 +25405,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       S.stationIdx = 0;
       S.x = 0;
       S.v = 0;
+      refreshWaitSchedule();
       S.zone = 'street';
       S.px = x;
       S.py = groundY != null ? groundY : -13.93;
@@ -24633,7 +25604,8 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
 
     function skipPlatformWait() {
       if (S.phase !== 'wait') return;
-      var q = S.sch[S.stationIdx];
+      var q = S.sch && S.sch[S.stationIdx];
+      if (!q) return;
       var targetT = q.a - 7;
       if (S.t < targetT) {
         if (S.timePreset === 'live') {
@@ -24879,7 +25851,8 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       }
 
       if (S.phase === 'wait') {
-        var qi = S.stationIdx, q = S.sch[qi];
+        var qi = S.stationIdx, q = S.sch && S.sch[qi];
+        if (!q) return;
         var stX = S.stations[qi].worldX;
         var rem = q.a - S.t;
         if (!S.arrAnn && rem < 12 && rem > 0) {
@@ -25029,10 +26002,10 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         if (inp.map && G.PM_UI && G.PM_UI.openAtlas) G.PM_UI.openAtlas();
         if (inp.vehicle) { toggleVehicle(); inVehicle = !!(phys && phys.veh.driving); }
         if (S.camMode !== 'walk' && !inVehicle) {
-          if (inp.touchPower) setPowerHold(true);
-          else if (!keys.pwrKey && holdPower) setPowerHold(false);
-          if (inp.touchBrake) setBrakeHold(true);
-          else if (!keys.brkKey && holdBrake) setBrakeHold(false);
+          if (inp.touchPower) { keys._tp = 1; setPowerHold(true); }
+          else if (keys._tp) { keys._tp = 0; if (!keys.pwrKey) setPowerHold(false); }
+          if (inp.touchBrake) { keys._tb = 1; setBrakeHold(true); }
+          else if (keys._tb) { keys._tb = 0; if (!keys.brkKey) setBrakeHold(false); }
         }
       }
 
@@ -25047,13 +26020,15 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         S._playerSpeed = Math.abs(v.speed);
         me.visible = (v.kind === 'scooter');
         if (me.visible) {
-          me.position.set(v.x, v.y + 0.16, v.z);
-          me.rotation.y = v.yaw;
+          me.rotation.order = 'YXZ';
+          me.position.set(v.x - Math.sin(v.yaw) * 0.22, v.y + 0.16, v.z - Math.cos(v.yaw) * 0.22);
+          me.rotation.set(v.pitch || 0, v.yaw, v.roll || 0);
           NPC.pose(me, true, false);
         }
         var chDist = v.kind === 'car' ? 7.4 : 5.6;
         var chH = v.kind === 'car' ? 3.2 : 2.5;
-        _camTargetPos.set(v.x - Math.sin(v.yaw) * chDist, v.y + chH, v.z - Math.cos(v.yaw) * chDist);
+        var camCol = phys.resolveCollision(v.x - Math.sin(v.yaw) * chDist, v.z - Math.cos(v.yaw) * chDist, 0.45, true);
+        _camTargetPos.set(camCol.x, v.y + chH, camCol.z);
         _camTargetLook.set(v.x + Math.sin(v.yaw) * 7.5, v.y + 1.25, v.z + Math.cos(v.yaw) * 7.5);
         if (net && net.connected) {
           net.sendInput({ x: S.px, y: S.py, z: S.pz, yaw: S.yaw, pitch: 0, zone: 'street', anim: Math.abs(v.speed) > 0.4 ? 'walk' : 'idle', sit: true, phone: S.phone, dt: dt });
@@ -25064,10 +26039,15 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         fwd = Math.max(-1, Math.min(1, fwd));
         strafe = Math.max(-1, Math.min(1, strafe));
         var crouchOn = !!(inp && inp.crouch);
-        if (inp && inp.jump && S.jumpY <= 0.01 && !S.sit) S.jumpVel = 6.2;
+        if (inp && inp.jump && S.jumpY <= 0.01 && !S.sit) S.jumpVel = inTrain() ? 3.1 : 6.2;
         if (inp && inp.interact) {
           if (inTrain()) toggleSit();
           else greetNPC();
+        }
+        // Push player clear of train doorway threshold even if standing still when doors close!
+        if (!doorsOpen() && (S.zone === 'train' || S.zone === 'platform')) {
+          if (inTrain() && S.px > 1.10) S.px = 1.10;
+          else if (!inTrain() && S.px < 1.88) S.px = 1.88;
         }
         var moving = 0;
 
@@ -25090,12 +26070,23 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
             nz = Math.max(8.8, Math.min(43.2, nz));
             S.py = -5.42;
           } else if (S.zone === 'street') {
-            // Unrestricted open-world exploration with smooth AABB sliding building collision!
             nx = Math.max(-1280.0, Math.min(1280.0, nx));
             nz = Math.max(-1280.0, Math.min(1280.0, nz));
             if (phys) {
               var colRes = phys.resolveCollision(nx, nz, 0.45, true);
               nx = colRes.x; nz = colRes.z;
+            }
+            // Walk directly into enterable PCMC interiors through open doorways
+            if (world.pcmc && world.pcmc.interiors) {
+              var iks = Object.keys(world.pcmc.interiors);
+              for (var ii = 0; ii < iks.length; ii++) {
+                var ik = iks[ii], iv = world.pcmc.interiors[ik];
+                if (Math.abs(nz - iv.z) < 1.55) {
+                  if ((iv.x > 0 && nx > 26.8 && nx < 28.4) || (iv.x < 0 && nx < -28.8 && nx > -30.4)) {
+                    S.zone = ik; nx = iv.x > 0 ? 28.8 : -30.6; setMsg('Entered ' + iv.label, 2.2); break;
+                  }
+                }
+              }
             }
             var onRailPlat = false;
             if (openWorld && openWorld.RAIL_STATIONS) {
@@ -25106,9 +26097,17 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
             }
             S.py = onRailPlat ? -12.85 : -13.93;
           } else if (zInter) {
-            nx = Math.max(zInter.minX, Math.min(zInter.maxX, nx));
-            nz = Math.max(zInter.minZ, Math.min(zInter.maxZ, nz));
-            S.py = zInter.y + 0.12;
+            var exitDoor = Math.abs(nz - zInter.z) < 1.55 && ((zInter.x > 0 && nx < zInter.minX) || (zInter.x < 0 && nx > zInter.maxX));
+            if (exitDoor) {
+              S.zone = 'street';
+              nx = zInter.x > 0 ? 25.4 : -27.4;
+              S.py = -13.93;
+              setMsg('Returned to Pimpri-Chinchwad Street', 1.8);
+            } else {
+              nx = Math.max(zInter.minX, Math.min(zInter.maxX, nx));
+              nz = Math.max(zInter.minZ, Math.min(zInter.maxZ, nz));
+              S.py = zInter.y + 0.12;
+            }
           } else {
             var atDoor = false;
             if (doorsOpen()) {
@@ -25291,13 +26290,13 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       }
       if (S.camMode === 'walk') {
         if (phys && phys.veh.driving && e.key === ' ') { keys.brkKey = 1; e.preventDefault(); }
+        if (!e.repeat && (e.key === 'g' || e.key === 'G')) greetNPC();
         if (!inputSys) {
           if (KM[e.key]) { keys[KM[e.key]] = 1; e.preventDefault(); }
           if (e.key === 'Shift') keys.sprint = 1;
-          if (e.key === ' ' && !e.repeat && S.jumpY <= 0.01 && !S.sit && !(phys && phys.veh.driving)) { S.jumpVel = 6.2; e.preventDefault(); }
+          if (e.key === ' ' && !e.repeat && S.jumpY <= 0.01 && !S.sit && !(phys && phys.veh.driving)) { S.jumpVel = inTrain() ? 3.1 : 6.2; e.preventDefault(); }
           if (e.key === 'e' || e.key === 'E') toggleSit();
           if ((e.key === 'f' || e.key === 'F') && !e.repeat) toggleVehicle();
-          if (!e.repeat && (e.key === 'g' || e.key === 'G')) greetNPC();
         }
       } else {
         if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { keys.pwrKey = 1; setPowerHold(true); e.preventDefault(); }
@@ -25338,9 +26337,13 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       lastT = now;
 
       fpsFrames++;
-      if (now - fpsLast >= 500) {
+      if (now - fpsLast > 2500) {
+        fpsLast = now;
+        fpsFrames = 0;
+        cpuAccum = 0;
+      } else if (now - fpsLast >= 500) {
         fpsValue = Math.round((fpsFrames * 1000) / (now - fpsLast));
-        cpuMsAvg = +(cpuAccum / Math.max(1, fpsFrames)).toFixed(1);
+        cpuMsAvg = +(cpuAccum / Math.max(1, fpsFrames - 1)).toFixed(1);
         cpuAccum = 0;
         fpsFrames = 0;
         fpsLast = now;
@@ -25361,7 +26364,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       var isCityZone = S.zone !== 'platform' && S.zone !== 'train';
       var vx = isCityZone ? 0 : (S.phase === 'wait' ? S.stations[S.stationIdx].worldX : S.x);
       var isPurple = S.lineKey === 'purple';
-      var endUp = isPurple ? (S.dir > 0 ? S.stations[7].worldX + 1500 : S.stations[S.stations.length - 1].worldX - (S.stations[7].worldX + 1500)) : 999999;
+      var endUp = isPurple ? (S.dir > 0 ? S.stations[7].worldX + 1500 : (S.stations[4] ? S.stations[4].worldX + 900 : 5300)) : 999999;
       var under = isPurple && (S.dir > 0 ? vx > endUp : vx < endUp);
 
       var skyRes = E.updateSky(S.t, under, E.cam.position);
@@ -25372,6 +26375,12 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         if (activeZone && activeZone.name && !S.faceZoom) {
           S.curZoneName = activeZone.name;
         }
+      }
+      if (catalogStorefronts && catalogStorefronts.update) catalogStorefronts.update(under);
+      if (isCityZone && !under && G.PM_CATALOG && G.PM_CATALOG.findNearestLocality && Math.floor(now / 700) !== S._locTick) {
+        S._locTick = Math.floor(now / 700);
+        var nl = G.PM_CATALOG.findNearestLocality(S.px, S.pz);
+        if (nl && nl.locality && nl.distanceM < 220) S.curZoneName = nl.locality.name + ' (' + nl.locality.region + ')';
       }
       if (osmMobility && osmMobility.root) osmMobility.root.visible = !under;
       if (phys) phys.update(dt, under);
@@ -25398,7 +26407,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       var target = currentTarget();
       var q = S.sch && S.sch[Math.min(S.stationIdx, S.stations.length - 1)];
       var subText = dw
-        ? ('DEPARTS ' + (q ? D.hms(q.d).slice(0, 5) : '--:--') + ' · DOORS OPEN ' + (S.dir > 0 ? 'RIGHT' : 'LEFT'))
+        ? ('DEPARTS ' + (q ? D.hms(q.d).slice(0, 5) : '--:--') + ' · DOORS OPEN RIGHT')
         : (q ? ('ARRIVES ' + D.hms(q.a).slice(0, 5) + ' · ' + (q.a - S.t < 45 ? 'ARRIVING' : 'IN ' + Math.ceil((q.a - S.t) / 60) + ' MIN')) : 'PLEASE STAND CLEAR');
 
       train.updateVisuals({
@@ -26188,11 +27197,45 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         tb.onclick = function() { curAtlasTab = tb.dataset.atab; openAtlasModal(); };
       });
       var list = document.getElementById('atlasList');
+      var searchInp = document.getElementById('atlasSearchInp');
+      if (searchInp) {
+        var needsSearch = (curAtlasTab === 'localities' || curAtlasTab === 'categories');
+        searchInp.hidden = !needsSearch;
+        if (!searchInp._wired) {
+          searchInp._wired = true;
+          searchInp.addEventListener('input', function() { openAtlasModal(); });
+        }
+      }
+      var aq = (searchInp && !searchInp.hidden ? searchInp.value : '').trim().toLowerCase();
       if (!list || !G.PM_OPENWORLD) return;
       list.innerHTML = '';
       var OW = G.PM_OPENWORLD;
 
-      if (curAtlasTab === 'zones') {
+      if (curAtlasTab === 'localities' && G.PM_CATALOG) {
+        var locs = G.PM_CATALOG.searchLocalities(aq, 'All');
+        locs.forEach(function(loc) {
+          var card = el(list, 'div', 'atlas-card');
+          el(card, 'b', '', loc.name);
+          el(card, 'span', '', loc.lat.toFixed(4) + '°N, ' + loc.lon.toFixed(4) + '°E · ' + loc.realKm + ' km from PCMC · ' + loc.kind.toUpperCase());
+          var foot = el(card, 'div', 'atlas-foot');
+          el(foot, 'span', 'atlas-tag', loc.region);
+          el(foot, 'button', 'mm-act drive', 'Travel', function() {
+            atlasOverlay.hidden = true;
+            if (game.teleportTo) game.teleportTo(loc.x, loc.z, loc.name + ' (' + loc.region + ')');
+          });
+        });
+        if (!locs.length) el(list, 'div', 'muted-text', 'No locality matched "' + aq + '".');
+      } else if (curAtlasTab === 'categories' && G.PM_CATALOG) {
+        G.PM_CATALOG.BUSINESS_CATEGORIES.forEach(function(cat) {
+          var items = aq ? cat.items.filter(function(it) { return it.toLowerCase().indexOf(aq) >= 0 || cat.group.toLowerCase().indexOf(aq) >= 0; }) : cat.items;
+          if (!items.length) return;
+          var card = el(list, 'div', 'atlas-card');
+          var hdr = el(card, 'b', '', cat.group + ' (' + items.length + ')');
+          hdr.style.color = cat.color;
+          el(card, 'span', '', items.join(' · '));
+          el(card, 'span', 'atlas-tag', 'Asset Class Catalog');
+        });
+      } else if (curAtlasTab === 'zones') {
         OW.ZONES.forEach(function(z) {
           var card = el(list, 'div', 'atlas-card');
           el(card, 'b', '', z.name);

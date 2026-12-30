@@ -499,6 +499,11 @@
     parentScene.add(root);
 
     seedPcmcColliders();
+    // Solid PCMC street landmarks/props (clear of drivable lanes & sidewalks!)
+    addCollider(22.5, 0.0, 9.4, 9.4, 'PCMC Garden Fountain');
+    addCollider(17.2, 14.0, 3.0, 3.0, 'Glass Lift Shaft');
+    addCollider(14.2, 32.0, 1.4, 1.4, 'Skywalk Pier');
+    addCollider(16.2, 56.0, 2.5, 3.3, 'Chai Tapri Stall');
     if (openWorld && openWorld.LANDMARKS) {
       openWorld.LANDMARKS.forEach(function(lm) {
         if (lm.kind === 'wada') addCollider(lm.x, lm.z, 46, 42, lm.name);
@@ -507,14 +512,14 @@
       });
     }
 
-    // 1. Moving PMPML City Buses along Major Arterial Corridors
+    // 1. Moving PMPML City Buses along Major Arterial Corridors (~5 mph = 2.0-2.5 m/s, correct lane directions!)
     var busRoutes = [
-      { x1: 6.5,  z1: -420, x2: 6.5,  z2: 400, spd: 5.2, body: 0x165a9c, acc: 0xf27d1c }, // Old Pune-Mumbai Hwy (Blue/Orange)
-      { x1: -11,  z1: 380,  x2: -11,  z2: -380,spd: 4.8, body: 0x15803d, acc: 0x86efac }, // Green PMPML E-Bus
-      { x1: -240, z1: -340, x2: 340,  z2: -340,spd: 5.4, body: 0x165a9c, acc: 0xf27d1c }, // Spine Road BRT
-      { x1: 240,  z1: 375,  x2: 880,  z2: 270, spd: 5.8, body: 0x15803d, acc: 0x86efac }, // Nagar / Airport Rd
-      { x1: -720, z1: 580,  x2: 60,   z2: 580, spd: 5.0, body: 0x165a9c, acc: 0xf27d1c }, // Karve / Paud Rd
-      { x1: -40,  z1: 400,  x2: 120,  z2: 510, spd: 4.2, body: 0x15803d, acc: 0x86efac }  // FC / JM Rd Loop
+      { x1: -7.6, z1: -420, x2: -7.6, z2: 400, spd: 2.2, body: 0x165a9c, acc: 0xf27d1c }, // Southbound (+Z) in lanesW (Blue/Orange)
+      { x1: 9.7,  z1: 380,  x2: 9.7,  z2: -380,spd: 2.1, body: 0x15803d, acc: 0x86efac }, // Northbound (-Z) in lanesE (Green E-Bus)
+      { x1: -240, z1: -340, x2: 340,  z2: -340,spd: 2.4, body: 0x165a9c, acc: 0xf27d1c }, // Spine Road BRT
+      { x1: 240,  z1: 375,  x2: 880,  z2: 270, spd: 2.5, body: 0x15803d, acc: 0x86efac }, // Nagar / Airport Rd
+      { x1: -720, z1: 580,  x2: 60,   z2: 580, spd: 2.2, body: 0x165a9c, acc: 0xf27d1c }, // Karve / Paud Rd
+      { x1: -40,  z1: 400,  x2: 120,  z2: 510, spd: 2.0, body: 0x15803d, acc: 0x86efac }  // FC / JM Rd Loop
     ];
     var buses = busRoutes.map(function(rt, i) {
       var m = makeBusMesh(rt.body, rt.acc);
@@ -745,8 +750,15 @@
 
     function summonNear(px, pz, yaw) {
       if (veh.driving) return;
-      veh.x = px + Math.sin(yaw) * 3.8;
-      veh.z = pz + Math.cos(yaw) * 3.8;
+      var spec = VEH_SPECS[veh.kind] || VEH_SPECS.car;
+      var sr = resolveCollision(
+        clamp(px + Math.sin(yaw) * 3.8, -1265, 1265),
+        clamp(pz + Math.cos(yaw) * 3.8, -1265, 1265),
+        spec.colRad || 1.35,
+        false
+      );
+      veh.x = sr.x;
+      veh.z = sr.z;
       veh.yaw = yaw;
       veh.speed = 0;
       resetVehDynamics();

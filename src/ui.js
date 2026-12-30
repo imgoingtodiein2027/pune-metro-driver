@@ -581,11 +581,45 @@
         tb.onclick = function() { curAtlasTab = tb.dataset.atab; openAtlasModal(); };
       });
       var list = document.getElementById('atlasList');
+      var searchInp = document.getElementById('atlasSearchInp');
+      if (searchInp) {
+        var needsSearch = (curAtlasTab === 'localities' || curAtlasTab === 'categories');
+        searchInp.hidden = !needsSearch;
+        if (!searchInp._wired) {
+          searchInp._wired = true;
+          searchInp.addEventListener('input', function() { openAtlasModal(); });
+        }
+      }
+      var aq = (searchInp && !searchInp.hidden ? searchInp.value : '').trim().toLowerCase();
       if (!list || !G.PM_OPENWORLD) return;
       list.innerHTML = '';
       var OW = G.PM_OPENWORLD;
 
-      if (curAtlasTab === 'zones') {
+      if (curAtlasTab === 'localities' && G.PM_CATALOG) {
+        var locs = G.PM_CATALOG.searchLocalities(aq, 'All');
+        locs.forEach(function(loc) {
+          var card = el(list, 'div', 'atlas-card');
+          el(card, 'b', '', loc.name);
+          el(card, 'span', '', loc.lat.toFixed(4) + '°N, ' + loc.lon.toFixed(4) + '°E · ' + loc.realKm + ' km from PCMC · ' + loc.kind.toUpperCase());
+          var foot = el(card, 'div', 'atlas-foot');
+          el(foot, 'span', 'atlas-tag', loc.region);
+          el(foot, 'button', 'mm-act drive', 'Travel', function() {
+            atlasOverlay.hidden = true;
+            if (game.teleportTo) game.teleportTo(loc.x, loc.z, loc.name + ' (' + loc.region + ')');
+          });
+        });
+        if (!locs.length) el(list, 'div', 'muted-text', 'No locality matched "' + aq + '".');
+      } else if (curAtlasTab === 'categories' && G.PM_CATALOG) {
+        G.PM_CATALOG.BUSINESS_CATEGORIES.forEach(function(cat) {
+          var items = aq ? cat.items.filter(function(it) { return it.toLowerCase().indexOf(aq) >= 0 || cat.group.toLowerCase().indexOf(aq) >= 0; }) : cat.items;
+          if (!items.length) return;
+          var card = el(list, 'div', 'atlas-card');
+          var hdr = el(card, 'b', '', cat.group + ' (' + items.length + ')');
+          hdr.style.color = cat.color;
+          el(card, 'span', '', items.join(' · '));
+          el(card, 'span', 'atlas-tag', 'Asset Class Catalog');
+        });
+      } else if (curAtlasTab === 'zones') {
         OW.ZONES.forEach(function(z) {
           var card = el(list, 'div', 'atlas-card');
           el(card, 'b', '', z.name);

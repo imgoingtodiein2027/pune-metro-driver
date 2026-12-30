@@ -245,7 +245,7 @@
     var list = [];
     for (var k in texPool.entries) {
       var e = texPool.entries[k];
-      if (e.tex) list.push(e);
+      if (e.tex && !e.staticRef) list.push(e);
     }
     list.sort(function(a, b) {
       // Evict lowest priority first, then oldest LRU timestamp
@@ -393,7 +393,9 @@
     uFirst:   { value: 1.0 },
     uNear:    { value: 0.14 },
     uFar:     { value: 2800.0 },
-    uVig:     { value: 0.0 }
+    uVig:     { value: 0.0 },
+    uExposure:{ value: 1.07 },
+    uOutput:  { value: 0.0 }
   };
 
   var postMat = new T.ShaderMaterial({
@@ -512,6 +514,12 @@
       '    vec2 dv = vUv - 0.5;',
       '    col *= 1.0 - dot(dv, dv) * uVig;',
       '  }',
+      '  // ACES filmic tone mapping + sRGB encoding when rendering post-process directly to screen (balanced/high)',
+      '  if (uOutput > 0.5) {',
+      '    col *= uExposure;',
+      '    col = clamp((col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14), 0.0, 1.0);',
+      '    col = pow(col, vec3(1.0 / 2.2));',
+      '  }',
       '  gl_FragColor = vec4(col, 1.0);',
       '}'
     ].join('\n')
@@ -541,7 +549,8 @@
     }
     var rw = Math.max(64, Math.min(maxTexSize, Math.floor(w)));
     var rh = Math.max(64, Math.min(maxTexSize, Math.floor(h)));
-    if (rtScene && rtScene.width === rw && rtScene.height === rh) return;
+    var needHist = p.aaMode >= 2;
+    if (rtScene && rtScene.width === rw && rtScene.height === rh && (!!rtHistA === needHist)) return;
     disposeRTs();
     try {
       var opts = {
@@ -557,7 +566,7 @@
         dt.type = T.UnsignedShortType;
         rtScene.depthTexture = dt;
       }
-      if (p.aaMode >= 2) {
+      if (needHist) {
         var ho = { minFilter: T.LinearFilter, magFilter: T.LinearFilter, format: T.RGBAFormat, depthBuffer: false, stencilBuffer: false };
         rtHistA = new T.WebGLRenderTarget(rw, rh, ho);
         rtHistB = new T.WebGLRenderTarget(rw, rh, ho);
@@ -597,6 +606,7 @@
   }
 
   function resize() {
+    if (!shell) return;
     var r = shell.getBoundingClientRect();
     var eff = computeEffectiveParams();
     var w = Math.max(1, r.width);
@@ -616,6 +626,7 @@
     if (sz <= 0) {
       sun.castShadow = false;
       R.shadowMap.enabled = false;
+      if (sun.shadow && sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
       return;
     }
     sun.castShadow = true;
@@ -633,6 +644,7 @@
     vramState.scalerLevel = 0;
     vramState.scaledNote = '';
     vramState.slowStreak = 0;
+    vramState.upStreak = 0;
     var eff = computeEffectiveParams();
     var p = eff.p;
     R.toneMappingExposure = p.exposure;
@@ -652,6 +664,7 @@
     vramState.manualBudgetMB = Number(mb) || 0;
     vramState.scalerLevel = 0;
     vramState.scaledNote = '';
+    vramState.upStreak = 0;
     var eff = computeEffectiveParams();
     applyShadowSize(eff.effShadow);
     resize();
@@ -663,27 +676,30 @@
 
     var info = R.info || {};
     var mem = info.memory || {};
-    // Heuristic GPU memory estimate (Three.js r128 exposes object counts, not raw GPU bytes)
     var geomEst = ((mem.geometries || 0) * 0.12);
     var rawTexEst = Math.max(vramState.texPoolMB, (mem.textures || 0) * 0.45);
-    var totalMB = geomEst + rawTexEst + vramState.shadowMB + vramState.fboMB + 6.0; // +6MB base shaders/PMREM
+    var totalMB = geomEst + rawTexEst + vramState.shadowMB + vramState.fboMB + 6.0;
     vramState.geomMB = +geomEst.toFixed(1);
     vramState.usedMB = +totalMB.toFixed(1);
     vramState.budgetMB = getActiveBudgetMB();
 
-    // Auto-scale DOWN if exceeding 88% of VRAM budget (prevents WebGL OOM crash on Ultra/Cinematic!)
     var changed = false;
     if (totalMB > vramState.budgetMB * 0.88 && vramState.scalerLevel < 3) {
       vramState.scalerLevel++;
+      vramState.upStreak = 0;
       vramState.scaledNote = 'VRAM auto-scale L' + vramState.scalerLevel;
       changed = true;
-    } else if (totalMB < vramState.budgetMB * 0.58 && vramState.scalerLevel > 0 && fps > 40) {
-      vramState.scalerLevel--;
-      vramState.scaledNote = vramState.scalerLevel ? ('VRAM auto-scale L' + vramState.scalerLevel) : '';
-      changed = true;
+    } else if (totalMB < vramState.budgetMB * 0.42 && vramState.scalerLevel > 0 && fps > 50) {
+      vramState.upStreak = (vramState.upStreak || 0) + 1;
+      if (vramState.upStreak >= 4) {
+        vramState.scalerLevel--;
+        vramState.upStreak = 0;
+        vramState.scaledNote = vramState.scalerLevel ? ('VRAM auto-scale L' + vramState.scalerLevel) : '';
+        changed = true;
+      }
     } else if (fps < 18 && (quality === 'cinematic' || quality === 'ultra')) {
+      vramState.upStreak = 0;
       vramState.slowStreak++;
-      // Only downshift after sustained slow frames (prevents knee-jerk drop during tab switch or load spike)
       if (vramState.slowStreak >= 6 && vramState.scalerLevel < 2 && !/swiftshader|llvmpipe/i.test(_gpuName)) {
         vramState.scalerLevel++;
         vramState.scaledNote = 'FPS auto-scale L' + vramState.scalerLevel;
@@ -691,6 +707,7 @@
         changed = true;
       }
     } else {
+      vramState.upStreak = 0;
       vramState.slowStreak = Math.max(0, vramState.slowStreak - 1);
     }
 
@@ -720,6 +737,7 @@
       _sceneCalls = (R.info.render && R.info.render.calls) || 0;
       _sceneTris = (R.info.render && R.info.render.triangles) || 0;
 
+      var useTaa = !!(rtHistA && rtHistB && p.aaMode >= 2);
       postUniforms.tColor.value = rtScene.texture;
       postUniforms.tDepth.value = rtScene.depthTexture || null;
       postUniforms.uHasDepth.value = rtScene.depthTexture ? 1.0 : 0.0;
@@ -729,8 +747,10 @@
       postUniforms.uFirst.value = _firstPostFrame ? 1.0 : 0.0;
       postUniforms.uNear.value = cam.near;
       postUniforms.uFar.value = cam.far;
+      if (postUniforms.uExposure) postUniforms.uExposure.value = R.toneMappingExposure;
+      if (postUniforms.uOutput) postUniforms.uOutput.value = useTaa ? 0.0 : 1.0;
 
-      if (rtHistA && rtHistB && p.aaMode >= 2) {
+      if (useTaa) {
         var readH = histIdx === 0 ? rtHistA : rtHistB;
         var writeH = histIdx === 0 ? rtHistB : rtHistA;
         postUniforms.tHistory.value = readH.texture;
@@ -746,7 +766,6 @@
         R.render(postScene, postCam);
       }
     } catch (_) {
-      postOk = false;
       disposeRTs();
       vramState.fboMB = 0;
       R.setRenderTarget(null);

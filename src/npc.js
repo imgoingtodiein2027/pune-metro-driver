@@ -504,31 +504,173 @@
     female: { gender: 'female', skin: '#e6bfa0', top: '#1d2b44', bottom: '#27466e', hair: '#3f2a1d', shoe: '#f2f3f5', fullSleeve: false, scale: 0.945 }
   };
 
+  // 4 Distinct Realistic Male NPC Body Archetypes (inspired by user body-build references; original Pune clothing, zero copyrighted logos/costumes)
+  var BODY_ARCHETYPES = {
+    athletic_jacket: {
+      id: 'athletic_jacket',
+      label: 'Athletic Casual',
+      scale: 1.015,
+      shoulderX: 0.188,
+      hipX: 0.084,
+      torsoBaseX: 1.03,
+      torsoBaseZ: 0.68,
+      torsoPts: [[0,0],[0.140,0],[0.138,0.16],[0.172,0.38],[0.186,0.49],[0.138,0.555],[0.058,0.59],[0,0.60]],
+      thighScale: 1.08,
+      shinScale: 1.05,
+      armScale: 1.12,
+      foreScale: 1.10,
+      fullSleeve: true,
+      hairStyle: 'swept_quiff',
+      jacketPalette: [['#6d1f2a','#a8afb5','#212a3a'], ['#28413a','#cbd2d6','#20252d'], ['#31394d','#c2c6ca','#1f2430'], ['#5c3224','#b9bfc4','#222833']],
+      shoeColor: '#24272e'
+    },
+    muscular_v_taper: {
+      id: 'muscular_v_taper',
+      label: 'Muscular V-Taper',
+      scale: 1.045,
+      shoulderX: 0.212,
+      hipX: 0.086,
+      torsoBaseX: 1.06,
+      torsoBaseZ: 0.72,
+      torsoPts: [[0,0],[0.130,0],[0.128,0.14],[0.184,0.37],[0.208,0.485],[0.156,0.558],[0.068,0.60],[0,0.61]],
+      thighScale: 1.24,
+      shinScale: 1.18,
+      armScale: 1.32,
+      foreScale: 1.22,
+      fullSleeve: false,
+      hairStyle: 'athletic_fade',
+      athPalette: [['#19202e','#d95f2e','#161a24'], ['#1e262e','#2f80ed','#1b1f26'], ['#281d22','#e05252','#1a1c22'], ['#1f2a24','#4aa96c','#181d1c']],
+      shoeColor: '#1f2430'
+    },
+    slim_commuter: {
+      id: 'slim_commuter',
+      label: 'Tall Slim Commuter',
+      scale: 1.03,
+      shoulderX: 0.172,
+      hipX: 0.078,
+      torsoBaseX: 0.96,
+      torsoBaseZ: 0.61,
+      torsoPts: [[0,0],[0.132,0],[0.126,0.16],[0.150,0.38],[0.164,0.49],[0.120,0.555],[0.052,0.59],[0,0.60]],
+      thighScale: 0.94,
+      shinScale: 0.92,
+      armScale: 0.92,
+      foreScale: 0.92,
+      fullSleeve: true,
+      hairStyle: 'side_part',
+      commuterPalette: [['#efeae0','#242e3d','#968670'], ['#dce6f2','#1e2633','#5a5f66'], ['#eceef0','#2b3038','#8c7b66']],
+      shoeColor: '#1c1e22'
+    },
+    lean_youth: {
+      id: 'lean_youth',
+      label: 'Lean Youth Casual',
+      scale: 0.955,
+      shoulderX: 0.160,
+      hipX: 0.074,
+      torsoBaseX: 0.93,
+      torsoBaseZ: 0.59,
+      torsoPts: [[0,0],[0.124,0],[0.118,0.16],[0.138,0.38],[0.152,0.49],[0.112,0.555],[0.049,0.59],[0,0.60]],
+      thighScale: 0.88,
+      shinScale: 0.86,
+      armScale: 0.86,
+      foreScale: 0.86,
+      fullSleeve: false,
+      hairStyle: 'tousled',
+      youthPalette: [['#9c292b','#294b7a','#c99c38'], ['#2b5c54','#38485c','#c49a5c'], ['#b44a2a','#2c3f58','#b5a684'], ['#344e75','#424b59','#c89b3b']],
+      shoeColor: '#5c3c24'
+    }
+  };
+  var ARCH_KEYS = ['athletic_jacket', 'muscular_v_taper', 'slim_commuter', 'lean_youth'];
+
+  function pickMaleArch(n, tp) {
+    if (tp === D.NPC_TYPES.student) return (n % 2 === 0) ? BODY_ARCHETYPES.lean_youth : BODY_ARCHETYPES.athletic_jacket;
+    if (tp === D.NPC_TYPES.office) return (n % 3 === 0) ? BODY_ARCHETYPES.muscular_v_taper : (n % 3 === 1 ? BODY_ARCHETYPES.slim_commuter : BODY_ARCHETYPES.athletic_jacket);
+    return BODY_ARCHETYPES[ARCH_KEYS[Math.abs(n) % ARCH_KEYS.length]];
+  }
+
+  function makeHandGeo() {
+    return geo('hand_anat_v4', function() {
+      var g = new T.SphereGeometry(0.036, 10, 8);
+      g.scale(0.54, 1.48, 0.92);
+      var a = g.attributes.position;
+      for (var i = 0; i < a.count; i++) {
+        var x = a.getX(i), y = a.getY(i), z = a.getZ(i);
+        // Taper fingers slightly toward tip, broaden palm slightly toward knuckle base
+        var f = y < -0.01 ? 0.88 + (y + 0.05) * 1.6 : 1.0;
+        a.setXYZ(i, x * (y < -0.025 ? 0.85 : 1.0), y, z * Math.max(0.68, f));
+      }
+      g.computeVertexNormals();
+      return g;
+    });
+  }
+
+  function makeShoeGeo() {
+    return geo('shoe_anat_v4', function() {
+      var g = new T.SphereGeometry(0.054, 12, 8);
+      g.scale(0.92, 0.68, 2.28);
+      var a = g.attributes.position;
+      for (var i = 0; i < a.count; i++) {
+        var x = a.getX(i), y = a.getY(i), z = a.getZ(i);
+        if (y < -0.018) y = -0.032; // flat outsole gripping ground
+        if (z < -0.03 && y > 0) y *= 0.82; // heel counter slope
+        if (z > 0.05) { x *= 0.92; y = Math.min(y, 0.012); } // sleek rounded toe box
+        a.setXYZ(i, x, y, z);
+      }
+      g.computeVertexNormals();
+      return g;
+    });
+  }
+
   var HAIR_COLORS = ['#1d1612', '#38261a', '#4e3524', '#271e18'];
 
-  function person(p, x, y, z, n, type, playerPreset, isSeated) {
+  function person(p, x, y, z, n, type, playerPreset, isSeated, forcedArch) {
     var s = D.PASSENGER_STYLES[n % D.PASSENGER_STYLES.length];
     var tp = type || null;
     var pal = tp ? tp.pal[Math.floor(D.hashSeed(n * 4.7) * tp.pal.length) % tp.pal.length] : null;
-    var topCol = playerPreset ? playerPreset.top : (pal ? pal[0] : s.top);
-    var lowCol = playerPreset ? playerPreset.bottom : (pal ? pal[1] : s.bottom);
-    // Melanin variation seeded naturally across every NPC (and customizable for player!)
-    var tone = playerPreset ? findTone(playerPreset.skin) : MELANIN_TONES[Math.floor(D.hashSeed(n * 6.31 + 1.4) * MELANIN_TONES.length) % MELANIN_TONES.length];
-    var skinCol = tone.hex;
-    var shoeCol = playerPreset ? playerPreset.shoe : (s.shoe || '#26282e');
-    var top = clothMat(topCol);
-    var low = denimMat(lowCol);
-    var sk = skinMat(tone);
     var isElderly = !playerPreset && tp === D.NPC_TYPES.elderly;
-    var hairCol = playerPreset ? playerPreset.hair : (isElderly || (n % 9 === 0) ? '#6e6a64' : HAIR_COLORS[n % HAIR_COLORS.length]);
-    var hair = E.M(hairCol, { pbr: true, metal: 0.04, rough: 0.88, env: 0.15 });
 
     var woman = playerPreset
       ? (playerPreset.gender === 'female')
-      : (tp ? (tp === D.NPC_TYPES.shopper || tp === D.NPC_TYPES.elderly ? D.hashSeed(n * 2.71) > 0.42 : D.hashSeed(n * 1.93) > 0.52) : !!s.w);
+      : (tp && tp.gender ? (tp.gender === 'female') : (forcedArch ? false : (tp ? (tp === D.NPC_TYPES.shopper || tp === D.NPC_TYPES.elderly ? D.hashSeed(n * 2.71) > 0.42 : D.hashSeed(n * 1.93) > 0.56) : !!s.w)));
 
-    var fullSleeve = playerPreset ? !!playerPreset.fullSleeve : (D.hashSeed(n * 3.17) > 0.42);
-    var irisHex = IRIS_COLORS[Math.floor(D.hashSeed(n * 9.13) * IRIS_COLORS.length) % IRIS_COLORS.length];
+    var arch = null;
+    if (!playerPreset && !woman && !isElderly) {
+      arch = (forcedArch && BODY_ARCHETYPES[forcedArch]) ? BODY_ARCHETYPES[forcedArch] : pickMaleArch(n, tp);
+    }
+
+    var topCol = playerPreset ? playerPreset.top : (pal ? pal[0] : s.top);
+    var lowCol = playerPreset ? playerPreset.bottom : (pal ? pal[1] : s.bottom);
+    var accentCol = '#c8ccd0';
+    var drapeCol = '#968670';
+    if (arch) {
+      var pIdx = Math.abs(n) % (arch.jacketPalette ? arch.jacketPalette.length : arch.athPalette ? arch.athPalette.length : arch.commuterPalette ? arch.commuterPalette.length : arch.youthPalette.length);
+      if (arch.id === 'athletic_jacket') {
+        var jp = arch.jacketPalette[pIdx];
+        topCol = jp[0]; accentCol = jp[1]; lowCol = jp[2];
+      } else if (arch.id === 'muscular_v_taper') {
+        var ap = arch.athPalette[pIdx];
+        topCol = ap[0]; accentCol = ap[1]; lowCol = ap[2];
+      } else if (arch.id === 'slim_commuter') {
+        var cp = arch.commuterPalette[pIdx];
+        topCol = cp[0]; lowCol = cp[1]; drapeCol = cp[2];
+      } else if (arch.id === 'lean_youth') {
+        var yp = arch.youthPalette[pIdx];
+        topCol = yp[0]; lowCol = yp[1]; accentCol = yp[2];
+      }
+    }
+
+    // Melanin variation seeded naturally across every NPC (and customizable for player!)
+    var tone = playerPreset ? findTone(playerPreset.skin) : MELANIN_TONES[Math.floor(D.hashSeed(n * 6.31 + 1.4) * MELANIN_TONES.length) % MELANIN_TONES.length];
+    var shoeCol = playerPreset ? playerPreset.shoe : (arch ? arch.shoeColor : (s.shoe || '#26282e'));
+    var top = clothMat(topCol);
+    var low = denimMat(lowCol);
+    var sk = skinMat(tone);
+    var hairCol = playerPreset ? playerPreset.hair : (isElderly || (n % 9 === 0 && !arch) ? '#6e6a64' : HAIR_COLORS[n % HAIR_COLORS.length]);
+    var hair = E.M(hairCol, { pbr: true, metal: 0.04, rough: 0.86, env: 0.16 });
+    var darkLeather = E.M('#1b1d22', { pbr: true, metal: 0.12, rough: 0.42 });
+    var brassMat = E.M('#c9a24b', { pbr: true, metal: 0.82, rough: 0.28 });
+    var silverMat = E.M('#b8c0c8', { pbr: true, metal: 0.85, rough: 0.24 });
+
+    var fullSleeve = playerPreset ? !!playerPreset.fullSleeve : (arch ? !!arch.fullSleeve : (D.hashSeed(n * 3.17) > 0.42));
 
     var lod = new T.LOD();
     var g = new T.Group();
@@ -537,31 +679,90 @@
     var pelvis = joint(g, 0, 0.900);
     var spine = joint(pelvis, 0, 0);
 
-    // Sleek Anatomical Torso
-    var torsoKey = woman ? 'torso_f_v3' : 'torso_m_v3';
-    var torsoPts = woman
+    // Sculpted Anatomical Torso (distinct silhouette per archetype!)
+    var torsoKey = arch ? ('torso_' + arch.id + '_v4') : (woman ? 'torso_f_v3' : 'torso_m_v3');
+    var torsoPts = arch ? arch.torsoPts : (woman
       ? [[0,0],[0.132,0],[0.122,0.13],[0.115,0.25],[0.148,0.40],[0.155,0.49],[0.115,0.55],[0.052,0.58],[0,0.59]]
-      : [[0,0],[0.142,0],[0.138,0.16],[0.160,0.38],[0.172,0.49],[0.128,0.555],[0.056,0.59],[0,0.60]];
-    var torsoBaseZ = woman ? 0.61 : 0.65;
-    var torso = msh(spine, lathe(torsoKey, torsoPts), top, 0, -0.01, 0);
-    torso.scale.set(1.0, 1.0, torsoBaseZ);
+      : [[0,0],[0.142,0],[0.138,0.16],[0.160,0.38],[0.172,0.49],[0.128,0.555],[0.056,0.59],[0,0.60]]);
+    var torsoBaseX = arch ? arch.torsoBaseX : 1.0;
+    var torsoBaseZ = arch ? arch.torsoBaseZ : (woman ? 0.61 : 0.65);
+    var torso = msh(spine, lathe(torsoKey, torsoPts, 16), top, 0, -0.01, 0);
+    torso.scale.set(torsoBaseX, 1.0, torsoBaseZ);
 
-    // Crew-neck collar rim + natural SSS neck
-    msh(spine, lathe('neck_v3', [[0.046,0],[0.042,0.115]]), sk, 0, 0.565, 0);
+    // Archetype Layered Clothing Details on Torso (zero copyrighted logos!)
+    if (arch && arch.id === 'athletic_jacket') {
+      // Inner grey crew tee peeking cleanly down center open zipper (tilted to follow chest curve!)
+      var teeMat = clothMat(accentCol);
+      var innerTee = msh(spine, geo('arch_jk_tee', function() { return new T.BoxGeometry(0.112, 0.49, 0.036); }), teeMat, 0, 0.26, 0.106);
+      innerTee.rotation.x = -0.075;
+      // Folded bomber collar & front open lapels + silver zipper tracks
+      [-1, 1].forEach(function(side) {
+        var lapel = msh(spine, geo('arch_jk_lapel', function() { return new T.BoxGeometry(0.036, 0.48, 0.026); }), top, side * 0.068, 0.265, 0.116);
+        lapel.rotation.set(-0.075, 0, side * -0.04);
+        var zip = msh(spine, geo('arch_jk_zip', function() { return new T.BoxGeometry(0.009, 0.46, 0.012); }), silverMat, side * 0.052, 0.26, 0.126);
+        zip.rotation.x = -0.075;
+        var colFlap = msh(spine, geo('arch_jk_col', function() { return new T.BoxGeometry(0.074, 0.048, 0.026); }), top, side * 0.058, 0.535, 0.078);
+        colFlap.rotation.set(0.28, side * 0.35, side * -0.25);
+      });
+      // Ribbed bottom hem band + black belt with warm brass buckle
+      var ribMat = E.M('#1f1216', { pbr: true, rough: 0.9 });
+      msh(spine, geo('arch_jk_hem', function() { return new T.CylinderGeometry(0.146, 0.144, 0.042, 14); }), ribMat, 0, 0.012, 0).scale.set(torsoBaseX * 0.99, 1, torsoBaseZ * 1.01);
+      msh(pelvis, geo('arch_belt', function() { return new T.CylinderGeometry(0.143, 0.143, 0.034, 14); }), darkLeather, 0, 0.002, 0).scale.set(1.01, 1, 0.69);
+      msh(pelvis, geo('arch_buckle', function() { return new T.BoxGeometry(0.044, 0.032, 0.014); }), brassMat, 0, 0.002, 0.099);
+    } else if (arch && arch.id === 'muscular_v_taper') {
+      // Sculpted athletic pectoral plates + shoulder/chest performance seam piping (neutral sports apparel!)
+      var trimMat = E.M(accentCol, { pbr: true, metal: 0.15, rough: 0.45 });
+      [-1, 1].forEach(function(side) {
+        var pec = msh(spine, geo('arch_pec', function() { return new T.SphereGeometry(0.092, 12, 8); }), top, side * 0.082, 0.405, 0.094);
+        pec.scale.set(1.06, 0.68, 0.72);
+        // Diagonal subtle sports compression piping on chest/shoulder
+        var pipe = msh(spine, geo('arch_pipe', function() { return new T.BoxGeometry(0.142, 0.018, 0.022); }), trimMat, side * 0.104, 0.468, 0.114);
+        pipe.rotation.z = side * -0.32;
+        pipe.rotation.y = side * -0.35;
+      });
+      // Center athletic chevron / tapered waist seam + joggers waistband
+      msh(spine, geo('arch_belt_ath', function() { return new T.CylinderGeometry(0.134, 0.134, 0.030, 14); }), trimMat, 0, 0.010, 0).scale.set(1.03, 1, 0.71);
+    } else if (arch && arch.id === 'slim_commuter') {
+      // Crisp button-down dress shirt spread collar + placket + tiny pocket pen + leather belt
+      [-1, 1].forEach(function(side) {
+        var scFlap = msh(spine, geo('arch_scol', function() { return new T.BoxGeometry(0.064, 0.044, 0.022); }), top, side * 0.048, 0.545, 0.072);
+        scFlap.rotation.set(0.32, side * 0.28, side * -0.26);
+      });
+      var plk = msh(spine, geo('arch_placket', function() { return new T.BoxGeometry(0.024, 0.49, 0.016); }), clothMat('#e2ddd2'), 0, 0.275, 0.093);
+      plk.rotation.x = -0.055;
+      for (var bt = 0; bt < 4; bt++) {
+        msh(spine, geo('arch_btn', function() { return new T.SphereGeometry(0.0055, 6, 5); }), silverMat, 0, 0.14 + bt * 0.105, 0.095 + bt * 0.004);
+      }
+      // Tailored trouser belt + matte silver buckle + pocket pen
+      msh(pelvis, geo('arch_belt_cm', function() { return new T.CylinderGeometry(0.135, 0.135, 0.032, 14); }), darkLeather, 0, 0.004, 0).scale.set(0.97, 1, 0.62);
+      msh(pelvis, geo('arch_buckle_cm', function() { return new T.BoxGeometry(0.038, 0.028, 0.012); }), silverMat, 0, 0.004, 0.088);
+      msh(spine, geo('arch_pen', function() { return new T.CylinderGeometry(0.004, 0.004, 0.048, 6); }), brassMat, 0.068, 0.39, 0.100);
+    } else if (arch && arch.id === 'lean_youth') {
+      // Open casual short-sleeve camp shirt revealing warm chest V + ochre cloth waist sash
+      var vChest = msh(spine, geo('arch_open_v', function() { return new T.BoxGeometry(0.072, 0.42, 0.036); }), sk, 0, 0.295, 0.076);
+      vChest.rotation.x = -0.055;
+      [-1, 1].forEach(function(side) {
+        var shirtLap = msh(spine, geo('arch_ylap', function() { return new T.BoxGeometry(0.032, 0.46, 0.022); }), top, side * 0.050, 0.255, 0.088);
+        shirtLap.rotation.set(-0.055, 0, side * -0.05);
+        msh(spine, geo('arch_ybtn', function() { return new T.SphereGeometry(0.0055, 6, 5); }), brassMat, side * 0.042, 0.18, 0.098);
+      });
+      var sashMat = clothMat(accentCol);
+      msh(pelvis, geo('arch_sash', function() { return new T.CylinderGeometry(0.132, 0.132, 0.048, 12); }), sashMat, 0, 0.008, 0).scale.set(0.96, 1, 0.62);
+      msh(pelvis, geo('arch_sash_knot', function() { return new T.BoxGeometry(0.028, 0.11, 0.022); }), sashMat, -0.052, -0.045, 0.082).rotation.z = 0.22;
+    }
+
+    // Neck (thicker muscular traps on athletic/muscular builds!)
+    var neckTop = arch && arch.id === 'muscular_v_taper' ? 0.058 : 0.042;
+    var neckBot = arch && arch.id === 'muscular_v_taper' ? 0.068 : 0.046;
+    msh(spine, lathe(arch && arch.id === 'muscular_v_taper' ? 'neck_musc_v4' : 'neck_v3', [[neckBot,0],[neckTop,0.118]]), sk, 0, 0.562, 0);
     var hM = msh(spine, headGeo(), faceMat(tone, hairCol, woman, n), 0, 0.735, 0);
 
-    // Subtle 3D glossy corneal reflection domes right over the crisp painted eyes (zero cheek clipping!)
+    // Subtle 3D glossy corneal reflection domes right over crisp painted eyes
     var eyeGeo = geo('cornea_cap_v2', function() { return new T.SphereGeometry(0.0118, 12, 10); });
     var lidGeo = geo('eyelid_v1', function() { return new T.SphereGeometry(0.0124, 10, 8); });
     var corneaMat = mats.cornea_v2 || (mats.cornea_v2 = new T.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.02,
-      metalness: 0.08,
-      transparent: true,
-      opacity: 0.14,
-      depthWrite: false,
-      envMap: E.getEnvMap(),
-      envMapIntensity: 2.2
+      color: 0xffffff, roughness: 0.02, metalness: 0.08, transparent: true, opacity: 0.14,
+      depthWrite: false, envMap: E.getEnvMap(), envMapIntensity: 2.2
     }));
     var asymY = (D.hashSeed(n * 4.3) - 0.5) * 0.0014;
     var eyes = [];
@@ -572,7 +773,6 @@
       eyMesh.scale.set(1.12, 0.62, 0.45);
       eyes.push(eyMesh);
 
-      // Skin-matched SSS upper-dominant blink eyelid (hidden when open -> zero rest distortion!)
       var lid = msh(hM, lidGeo, sk, side * 0.0285, eyY, 0.1002);
       lid.scale.set(1.16, 0.01, 0.50);
       lid.visible = false;
@@ -587,7 +787,28 @@
       ear.scale.set(0.45, 0.95, 0.65);
     });
 
-    // Sculpted Natural Hair hugging skull tightly (parented to head pivot hM, zero gap above brow!)
+    // Subtle 3D animated inner-mouth cavity for speech syllable lip-sync (hidden at rest!)
+    var hasMask = arch && arch.id === 'slim_commuter' && (n % 2 === 1);
+    var mouthMesh = null;
+    if (!hasMask) {
+      var mMat = mats.mouth_cav || (mats.mouth_cav = new T.MeshBasicMaterial({ color: 0x3b1818 }));
+      mouthMesh = msh(hM, geo('mouth_cav_v1', function() { return new T.SphereGeometry(0.016, 10, 8); }), mMat, 0, -0.036, 0.106);
+      mouthMesh.scale.set(1.05, 0.08, 0.25);
+      mouthMesh.visible = false;
+    }
+
+    // Protective Cloth Face Mask for Slim Commuters (authentic Pune urban commuter look!)
+    if (hasMask) {
+      var maskMat = E.M('#1e2228', { pbr: true, rough: 0.88 });
+      var mk = msh(hM, geo('face_mask_v4', function() { return new T.CylinderGeometry(0.094, 0.072, 0.078, 12, 1, false, -0.95, 1.9); }), maskMat, 0, -0.036, 0.026);
+      mk.scale.set(0.95, 1.0, 1.12);
+      [-1, 1].forEach(function(ek) {
+        var strap = msh(hM, geo('mask_strap', function() { return new T.BoxGeometry(0.006, 0.008, 0.095); }), maskMat, ek * 0.092, -0.018, 0.034);
+        strap.rotation.y = ek * 0.25;
+      });
+    }
+
+    // Sculpted Natural Hair hugging skull tightly per archetype!
     var hairCrown = msh(hM, geo('hcrown_v4', function() {
       return new T.SphereGeometry(0.118, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.46);
     }), hair, 0, -0.003, -0.010);
@@ -596,46 +817,101 @@
 
     if (woman) {
       msh(hM, lathe('ponytail_v3', [[0,0],[0.016,0.02],[0.028,0.12],[0.032,0.22],[0.018,0.29],[0,0.31]]), hair, 0, -0.315, -0.105).rotation.x = -0.16;
+    } else if (arch && arch.hairStyle === 'swept_quiff') {
+      var qMain = msh(hM, geo('h_quiff_m', function() { return new T.SphereGeometry(0.092, 12, 8); }), hair, 0.008, 0.092, 0.022);
+      qMain.scale.set(0.96, 0.48, 1.18); qMain.rotation.set(-0.22, 0.14, -0.12);
+      var qSide = msh(hM, geo('h_quiff_s', function() { return new T.SphereGeometry(0.068, 10, 7); }), hair, -0.032, 0.078, 0.044);
+      qSide.scale.set(0.75, 0.36, 0.92); qSide.rotation.set(0.12, -0.25, 0.28);
+    } else if (arch && arch.hairStyle === 'athletic_fade') {
+      var crop = msh(hM, geo('h_fade_top', function() { return new T.SphereGeometry(0.088, 12, 8); }), hair, 0, 0.080, 0.004);
+      crop.scale.set(0.88, 0.34, 1.02);
+    } else if (arch && arch.hairStyle === 'side_part') {
+      [-1, 1].forEach(function(side) {
+        var lock = msh(hM, geo('h_part_l', function() { return new T.SphereGeometry(0.072, 10, 7); }), hair, side * 0.042, 0.074, 0.036);
+        lock.scale.set(0.78, 0.40, 0.96); lock.rotation.set(0.18, side * 0.22, side * -0.26);
+      });
+    } else if (arch && arch.hairStyle === 'tousled') {
+      var tuftG = geo('h_tuft', function() { return new T.ConeGeometry(0.032, 0.088, 6); });
+      [[0,0.115,0.03,-0.5,0,0], [-0.048,0.095,0.035,-0.3,0.4,0.6], [0.052,0.092,0.03,-0.3,-0.4,-0.6],
+       [0,0.092,-0.075,1.0,0,0], [-0.058,0.068,-0.055,0.6,0.5,0.85], [0.058,0.068,-0.055,0.6,-0.5,-0.85]].forEach(function(tp2) {
+        var tf = msh(hM, tuftG, hair, tp2[0], tp2[1], tp2[2]);
+        tf.rotation.set(tp2[3], tp2[4], tp2[5]);
+      });
     } else {
       var topWave = msh(hM, geo('mwave_v4', function() { return new T.SphereGeometry(0.090, 12, 8); }), hair, 0, 0.079, 0.006);
       topWave.scale.set(0.92, 0.42, 1.08);
     }
 
-    // Seamless Tucked Joints & Tapered Denim/Casual Limbs
-    var shoulderX = woman ? 0.156 : 0.175;
+    // Seamless Tucked Joints, Rounded Deltoid Caps & Anatomically Tapered Limbs
+    var shoulderX = arch ? arch.shoulderX : (woman ? 0.156 : 0.175);
+    var hipX = arch ? arch.hipX : (woman ? 0.078 : 0.082);
+    var tSc = arch ? arch.thighScale : 1.0;
+    var sSc = arch ? arch.shinScale : 1.0;
+    var aSc = arch ? arch.armScale : 1.0;
+    var fSc = arch ? arch.foreScale : 1.0;
+    var isShorts = arch && arch.id === 'lean_youth';
     var sleeveKey = fullSleeve ? 'up_long_v3' : 'up_short_v3';
     var sleevePts = fullSleeve
-      ? [[0,-0.275],[0.036,-0.27],[0.044,-0.02],[0.034,0.03],[0,0.04]]
-      : [[0,-0.155],[0.046,-0.15],[0.049,-0.02],[0.036,0.03],[0,0.04]];
-    var upperSkinKey = 'up_skin_v3';
-    var handGeo = geo('hand_v3', function() { return new T.BoxGeometry(0.028, 0.092, 0.064); });
-    var shoeGeo = geo('shoe_v3', function() { return new T.BoxGeometry(0.092, 0.068, 0.222); });
-    var elbCapGeo = geo('ecap_v3', function() { return new T.SphereGeometry(0.035, 8, 6); });
+      ? [[0,-0.275],[0.036,-0.27],[0.045,-0.02],[0.038,0.035],[0,0.045]]
+      : [[0,-0.155],[0.046,-0.15],[0.050,-0.02],[0.039,0.035],[0,0.045]];
+    var handGeo = makeHandGeo();
+    var shoeGeo = makeShoeGeo();
+    var elbCapGeo = geo('ecap_v3', function() { return new T.SphereGeometry(0.036, 8, 6); });
+    var deltCapGeo = geo('delt_v4', function() { return new T.SphereGeometry(0.052, 10, 8); });
     var hipCol = clothMat(topCol);
-    var shMat = shoeMat(shoeCol);
+    var shMat = isShorts ? E.M('#5e3d24', { pbr: true, rough: 0.72 }) : shoeMat(shoeCol);
+    var cuffMat = clothMat('#c9d2dc');
 
     [-1, 1].forEach(function(k) {
-      var hip = joint(pelvis, k * (woman ? 0.078 : 0.082), 0);
+      var hip = joint(pelvis, k * hipX, 0);
       var knee = joint(hip, 0, -0.440);
       var ankle = joint(knee, 0, -0.426);
-      msh(hip, lathe('thigh_v3', [[0,-0.45],[0.056,-0.44],[0.074,-0.08],[0.064,0.02],[0,0.035]]), low);
-      msh(knee, elbCapGeo, low, 0, 0, 0);
-      msh(knee, lathe('shin_v3', [[0,-0.435],[0.042,-0.43],[0.054,-0.14],[0.052,0],[0,0.02]]), low);
-      msh(ankle, shoeGeo, shMat, 0, 0, 0.042);
+
+      if (isShorts) {
+        // Rolled denim shorts upper thigh + bare lower thigh/calf + leather strap sandal!
+        msh(hip, lathe('thigh_short_v4', [[0,-0.25],[0.068,-0.25],[0.076,-0.07],[0.066,0.02],[0,0.035]]), low).scale.set(tSc, 1, tSc * 1.02);
+        msh(hip, geo('short_cuff', function() { return new T.CylinderGeometry(0.071 * tSc, 0.071 * tSc, 0.038, 12); }), cuffMat, 0, -0.255, 0);
+        msh(hip, lathe('thigh_bare_v4', [[0,-0.44],[0.052,-0.435],[0.063,-0.25],[0,-0.24]]), sk).scale.set(tSc, 1, tSc);
+        msh(knee, elbCapGeo, sk, 0, 0, 0).scale.setScalar(sSc * 1.15);
+        msh(knee, lathe('shin_anat_v4', [[0,-0.435],[0.038,-0.43],[0.044,-0.32],[0.059,-0.15],[0.053,0],[0,0.02]]), sk).scale.set(sSc, 1, sSc * 1.04);
+        // Bare foot + leather flip-flop sandal sole & straps
+        msh(ankle, shoeGeo, sk, 0, 0.008, 0.044).scale.set(0.92, 0.72, 0.96);
+        msh(ankle, geo('sandal_sole', function() { return new T.BoxGeometry(0.098, 0.020, 0.242); }), shMat, 0, -0.024, 0.042);
+        msh(ankle, geo('sandal_strap', function() { return new T.TorusGeometry(0.042, 0.007, 6, 12, Math.PI); }), shMat, 0, 0.004, 0.058).rotation.x = 0.35;
+      } else {
+        msh(hip, lathe('thigh_anat_v4', [[0,-0.45],[0.056,-0.44],[0.070,-0.26],[0.080,-0.11],[0.068,0.02],[0,0.035]]), low).scale.set(tSc, 1, tSc * 1.03);
+        msh(knee, elbCapGeo, low, 0, 0, 0).scale.setScalar(sSc * 1.25);
+        msh(knee, lathe('shin_anat_v4', [[0,-0.435],[0.038,-0.43],[0.044,-0.32],[0.059,-0.15],[0.053,0],[0,0.02]]), low).scale.set(sSc, 1, sSc * 1.04);
+        msh(ankle, shoeGeo, shMat, 0, 0.004, 0.044);
+        if (arch && arch.id === 'muscular_v_taper') {
+          // Subtle athletic side stripe along jogger thigh
+          msh(hip, geo('jog_stripe', function() { return new T.BoxGeometry(0.012, 0.38, 0.018); }), E.M(accentCol, { pbr: true, rough: 0.5 }), k * (0.076 * tSc), -0.22, 0.0);
+        }
+      }
 
       var sh = joint(spine, k * shoulderX, 0.485);
       var el = joint(sh, 0, -0.265);
       var wrist = joint(el, 0, -0.250);
-      sh.rotation.z = k * 0.045;
+      sh.rotation.z = k * (arch && arch.id === 'muscular_v_taper' ? 0.082 : 0.045);
 
-      msh(sh, lathe(sleeveKey, sleevePts), hipCol);
+      // Rounded deltoid shoulder cap merges arm cleanly into torso during swings
+      var delt = msh(sh, deltCapGeo, hipCol, 0, 0.002, 0);
+      delt.scale.set(aSc * (arch && arch.id === 'muscular_v_taper' ? 1.18 : 0.96), 1.04, aSc * 0.98);
+
+      msh(sh, lathe(sleeveKey, sleevePts), hipCol).scale.set(aSc, 1, aSc);
       if (!fullSleeve) {
-        msh(sh, lathe(upperSkinKey, [[0,-0.27],[0.035,-0.265],[0.042,-0.14],[0,-0.14]]), sk);
+        msh(sh, lathe('up_bicep_v4', [[0,-0.27],[0.034,-0.265],[0.046,-0.19],[0.044,-0.14],[0,-0.14]]), sk).scale.set(aSc, 1, aSc * 1.04);
       }
       var foreMat = fullSleeve ? top : sk;
-      msh(el, elbCapGeo, foreMat, 0, 0, 0);
-      msh(el, lathe('fore_v3', [[0,-0.255],[0.027,-0.25],[0.036,0],[0,0.02]]), foreMat);
-      msh(wrist, handGeo, sk, 0, -0.035, 0.006);
+      msh(el, elbCapGeo, foreMat, 0, 0, 0).scale.setScalar(fSc * 0.98);
+      msh(el, lathe('fore_anat_v4', [[0,-0.255],[0.025,-0.25],[0.035,-0.12],[0.040,-0.04],[0.035,0],[0,0.02]]), foreMat).scale.set(fSc, 1, fSc * 1.03);
+      // Wrist cuff or athletic smartwatch
+      if (arch && arch.id === 'athletic_jacket') {
+        msh(wrist, geo('jk_cuff', function() { return new T.CylinderGeometry(0.033 * fSc, 0.031 * fSc, 0.032, 10); }), E.M('#1f1216'), 0, 0.012, 0);
+      } else if (arch && arch.id === 'muscular_v_taper' && k === 1) {
+        msh(wrist, geo('fit_watch', function() { return new T.TorusGeometry(0.030 * fSc, 0.008, 6, 12); }), darkLeather, 0, 0.018, 0).rotation.x = Math.PI / 2;
+      }
+      msh(wrist, handGeo, sk, 0, -0.042, 0.005);
 
       J.leg.push(hip); J.knee.push(knee); J.ankle.push(ankle);
       J.arm.push(sh); J.elbow.push(el); J.wrist.push(wrist);
@@ -660,7 +936,17 @@
       [-1, 1].forEach(function(k) { msh(hM, geo('hcup', function() { return new T.BoxGeometry(0.030, 0.052, 0.046); }), E.M('#15161a'), k * 0.118, -0.015, 0); });
     }
 
-    if (!playerPreset && tp) {
+    // Archetype signature carried props (draped beige blazer + smartphone on slim commuter!)
+    if (arch && arch.id === 'slim_commuter') {
+      var drMat = clothMat(drapeCol);
+      var dr = msh(J.elbow[0], geo('draped_coat_v4', function() { return new T.BoxGeometry(0.16, 0.34, 0.14); }), drMat, -0.03, -0.17, 0.05);
+      dr.rotation.z = 0.08;
+      var drFold = msh(J.elbow[0], geo('draped_fold_v4', function() { return new T.CylinderGeometry(0.052, 0.062, 0.16, 10); }), drMat, -0.03, -0.02, 0.045);
+      drFold.rotation.z = Math.PI / 2;
+      phAdd();
+    }
+
+    if (!playerPreset && tp && !arch) {
       var a1 = tp.acc;
       if (a1 === 'briefcase' && rA < 0.55) {
         msh(J.elbow[0], geo('brf', function() { return new T.BoxGeometry(0.26, 0.19, 0.065); }), E.M(['#2a221c','#1e2228','#4e3422'][Math.floor(rA * 19) % 3]), 0, -0.37, 0.04);
@@ -753,13 +1039,14 @@
     lod.position.set(x, y, z);
     var sc = playerPreset
       ? playerPreset.scale
-      : ((woman ? 0.92 : 0.96) + D.hashSeed(n + x) * 0.07);
+      : (arch ? arch.scale : ((woman ? 0.92 : 0.96) + D.hashSeed(n + x) * 0.07));
     lod.scale.setScalar(sc);
     lod.userData.sc = sc;
     lod.userData.j = J;
     lod.userData.type = tp;
     lod.userData.head = hM;
     lod.userData.gender = woman ? 'female' : 'male';
+    lod.userData.bodyArchetype = arch ? arch.id : (woman ? 'female_standard' : 'male_standard');
     lod.userData.ageGroup = isElderly ? 'elderly' : (tp === D.NPC_TYPES.student ? 'youth' : 'adult');
     lod.userData.voiceId = n;
     lod.userData.melaninId = tone.id;
@@ -768,10 +1055,12 @@
       pelvis: pelvis,
       spine: spine,
       torso: torso,
+      torsoBaseX: torsoBaseX,
       torsoBaseZ: torsoBaseZ,
       head: hM,
       eyes: eyes,
-      lids: lids
+      lids: lids,
+      mouth: mouthMesh
     };
     p.add(lod);
     return lod;
@@ -1020,7 +1309,7 @@
     }
     if (rig && rig.torso) {
       var bc = st.breathAmp;
-      rig.torso.scale.set(1.0 + bc * 0.009, 1.0, (rig.torsoBaseZ || 0.65) * (1.0 + bc * 0.024));
+      rig.torso.scale.set((rig.torsoBaseX || 1.0) * (1.0 + bc * 0.009), 1.0, (rig.torsoBaseZ || 0.65) * (1.0 + bc * 0.024));
     }
     if (J) {
       for (var i = 0; i < 2; i++) {
@@ -1164,7 +1453,21 @@
     var sitFlag = sit ? 1 : 0;
     var phoneFlag = phone ? 1 : 0;
     var mode = modeOpt || (phone ? 'phone' : (sit ? 'sit' : 'idle'));
+    var talking = (o.userData.talkUntil || 0) > now;
+    if (talking && mode !== 'sleep' && mode !== 'phone') mode = 'chat';
     st.mode = mode;
+
+    // 3D mouth cavity lip-sync oscillation while speaking (zero rest distortion!)
+    if (o.userData.rig && o.userData.rig.mouth) {
+      var mm = o.userData.rig.mouth;
+      if (talking) {
+        var syll = Math.max(0.08, Math.abs(Math.sin(now * 16.5 + st.swaySeed)) * (0.45 + 0.55 * Math.abs(Math.sin(now * 5.8 + st.swaySeed * 1.4))));
+        mm.visible = true;
+        mm.scale.set(0.95 + syll * 0.28, 0.14 + syll * 0.62, 0.25);
+      } else {
+        mm.visible = false;
+      }
+    }
 
     st.walkBlend = damp(st.walkBlend, 0, 10.0, dt);
     st.sprintBlend = damp(st.sprintBlend, 0, 10.0, dt);
@@ -1354,7 +1657,9 @@
       activeBubbles.push(slot);
     }
     slot.owner = owner;
-    slot.until = performance.now() / 1000 + (secs || 2.8);
+    var dur = secs || 2.8;
+    slot.until = performance.now() / 1000 + dur;
+    if (owner && owner.userData) owner.userData.talkUntil = slot.until;
     slot.sp.visible = true;
     drawBubble(slot.cnv, slot.tex, text, owner.userData.gender);
 
@@ -1383,7 +1688,7 @@
         continue;
       }
       b.owner.getWorldPosition(_wp);
-      var dist = _wp.distanceTo(camPos);
+      var dist = camPos ? _wp.distanceTo(camPos) : 0;
       if (dist > 28) {
         b.sp.visible = false;
       } else {
@@ -1511,11 +1816,13 @@
       }
     }
 
-    if (showBubbles && platPeople && platPeople.length) {
+    if (platPeople && platPeople.length) {
       for (var p = 0; p < platPeople.length; p++) {
         var pp = platPeople[p];
         if (!pp.g.visible) continue;
-        if (t > (pp.next || 0) && Math.random() < 0.018 * rate) {
+        var pNear = !camPos || pp.g.position.distanceToSquared(camPos) < 1024;
+        if (pNear) pose(pp.g, false, (p % 5 === 0));
+        if (showBubbles && t > (pp.next || 0) && Math.random() < 0.018 * rate) {
           pp.next = t + 10 + Math.random() * 18;
           var list = pp.g.userData.type ? pp.g.userData.type.say : [];
           if (list.length) npcSay(pp.g, npcline(list[Math.floor(Math.random() * list.length)], lineKey), 2.8, camPos);
@@ -1526,6 +1833,7 @@
 
   G.PM_NPC = {
     PLAYER_PRESETS: PLAYER_PRESETS,
+    BODY_ARCHETYPES: BODY_ARCHETYPES,
     MELANIN_TONES: MELANIN_TONES,
     person: person,
     seatYFor: seatYFor,

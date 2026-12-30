@@ -42,7 +42,14 @@
 
     AU.master = c.createGain();
     AU.master.gain.value = 1;
-    AU.master.connect(c.destination);
+    var comp = c.createDynamicsCompressor();
+    comp.threshold.value = -8;
+    comp.knee.value = 18;
+    comp.ratio.value = 4;
+    comp.attack.value = 0.004;
+    comp.release.value = 0.16;
+    AU.master.connect(comp);
+    comp.connect(c.destination);
 
     AU.paGain = c.createGain();
     AU.paGain.gain.value = ANN.on ? 1 : 0;
@@ -92,11 +99,15 @@
     AU.ready = true;
   }
 
-  document.addEventListener('pointerdown', function() { ac(); auInit(); }, { passive: true });
-  document.addEventListener('keydown', function() { ac(); auInit(); }, { passive: true });
+  function unlockAudio() { ac(); auInit(); }
+  document.addEventListener('pointerdown', unlockAudio, { passive: true });
+  document.addEventListener('touchend', unlockAudio, { passive: true });
+  document.addEventListener('click', unlockAudio, { passive: true });
+  document.addEventListener('keydown', unlockAudio, { passive: true });
 
   function auSet(nd, v, t) {
     if (!AU.ready || !nd) return;
+    if (!Number.isFinite(v)) v = 0;
     try { nd.gain.setTargetAtTime(Math.max(0, v), ANN.ctx.currentTime, t == null ? .16 : t); } catch (e) {}
   }
 
@@ -106,9 +117,9 @@
     auSet(AU.rg, dk * (o.rumble || 0) * .36, .12);
     auSet(AU.mg, dk * (o.murmur || 0) * .06, .3);
     try {
-      AU.rf.frequency.setTargetAtTime(o.f || 110, ANN.ctx.currentTime, .2);
-      var spd = o.speed || 0, eff = o.effort || 0;
-      var baseFreq = 115 + Math.min(1, spd / 18) * 340 + (spd > 6 && spd < 12 ? 35 : 0);
+      AU.rf.frequency.setTargetAtTime(Number.isFinite(o.f) ? o.f : 110, ANN.ctx.currentTime, .2);
+      var spd = Number.isFinite(o.speed) ? o.speed : 0, eff = Number.isFinite(o.effort) ? Math.max(0, o.effort) : 0;
+      var baseFreq = 115 + Math.max(0, Math.min(1, spd / 18)) * 340 + (spd > 6 && spd < 12 ? 35 : 0);
       AU.mOsc1.frequency.setTargetAtTime(baseFreq, ANN.ctx.currentTime, .08);
       AU.mOsc2.frequency.setTargetAtTime(baseFreq * 1.98, ANN.ctx.currentTime, .08);
       auSet(AU.mGain, dk * eff * (o.inside ? 0.04 : 0.016), .1);
@@ -202,16 +213,37 @@
 
   // ---------- Natural Human Voice Selector & Gender-Matched Routing ----------
   var _voices = [];
+  var _voiceWaiters = [];
   function loadVoices() {
-    try { _voices = (speechSynthesis.getVoices() || []).slice(); } catch (e) {}
+    try {
+      var list = (speechSynthesis.getVoices() || []).slice();
+      if (list.length) {
+        _voices = list;
+        if (_voiceWaiters.length) {
+          var q = _voiceWaiters.splice(0);
+          q.forEach(function(cb) { try { cb(); } catch (e) {} });
+        }
+      }
+    } catch (e) {}
+  }
+  function whenVoicesReady(cb, maxWaitMs) {
+    loadVoices();
+    if (_voices.length) { cb(); return; }
+    var fired = false;
+    var go = function() { if (!fired) { fired = true; cb(); } };
+    _voiceWaiters.push(go);
+    setTimeout(go, maxWaitMs || 450);
   }
   if ('speechSynthesis' in window) {
     loadVoices();
-    try { speechSynthesis.onvoiceschanged = loadVoices; } catch (e) {}
+    try {
+      if (speechSynthesis.addEventListener) speechSynthesis.addEventListener('voiceschanged', loadVoices);
+      else speechSynthesis.onvoiceschanged = loadVoices;
+    } catch (e) {}
   }
 
-  var FEMALE_RE = /\b(female|woman|neerja|lekha|veena|aditi|raveena|swara|heera|kalpana|priya|kavya|ananya|samantha|victoria|karen|fiona|moira|tessa|zira|hazel|susan|jenny|aria|sonia|libby|serena|kate|amelie|kathy|alice|sara|emma|amy|joanna|salli|kimberly|kendra|ivy|nicole|nora|ava|allison|nicky)\b/i;
-  var MALE_RE = /\b(male|man|prabhat|rishi|madhur|ravi|hemant|aarav|arjun|kabir|daniel|alex|david|mark|george|ryan|oliver|thomas|arthur|brian|matthew|joey|justin|russell|lee|aaron|fred|jorge|diego|luca|carlos|liam|james)\b/i;
+  var FEMALE_RE = /\b(female|woman|neerja|lekha|veena|aditi|raveena|swara|heera|kalpana|priya|kavya|ananya|isha|meera|dhwani|sapna|neha|pallavi|shruti|swati|kajal|samantha|victoria|karen|fiona|moira|tessa|zira|hazel|susan|jenny|aria|sonia|libby|serena|kate|amelie|kathy|alice|sara|emma|amy|joanna|salli|kimberly|kendra|ivy|nicole|nora|ava|allison|nicky)\b/i;
+  var MALE_RE = /\b(male|man|prabhat|rishi|madhur|ravi|hemant|aarav|arjun|kabir|rehaan|kunal|mohan|niranjan|daniel|alex|david|mark|george|ryan|oliver|thomas|arthur|brian|matthew|joey|justin|russell|lee|aaron|fred|jorge|diego|luca|carlos|liam|james)\b/i;
   var NATURAL_RE = /(natural|neural|online|enhanced|premium|google|siri|microsoft|wavenet|studio)/i;
   var ROBOTIC_RE = /(espeak|mbrola|festival|flite|pico|eloquence)/i;
 
@@ -230,18 +262,18 @@
 
     if (vl === tl) s += 80;
     else if (vl.indexOf(pre + '-') === 0 || vl === pre) s += 45;
-    else if (tl === 'mr-in' && vl.indexOf('hi') === 0) s += 38; // Hindi neural voices read Marathi Devanagari cleanly
+    else if (tl === 'mr-in' && vl.indexOf('hi') === 0) s += 38;
     else if (vl.indexOf('en') === 0 && pre === 'en') s += 28;
-    else return -999; // Never pick an unrelated language voice
+    else return -999;
 
     if (NATURAL_RE.test(v.name)) s += 120;
     if (ROBOTIC_RE.test(v.name)) s -= 160;
-    if (!v.localService) s += 20; // Cloud/Natural browser voices sound far smoother
+    if (!v.localService) s += 20;
 
     var g = guessGender(v);
     if (gender) {
-      if (g === gender) s += 75;
-      else if (g !== 'unknown') s -= 65;
+      if (g === gender) s += 180;
+      else if (g !== 'unknown') s -= 160;
     }
     return s;
   }
@@ -251,7 +283,7 @@
     var scored = [];
     for (var i = 0; i < _voices.length; i++) {
       var sc = scoreVoice(_voices[i], lang, gender);
-      if (sc > -100) scored.push({ v: _voices[i], sc: sc });
+      if (sc > -150) scored.push({ v: _voices[i], sc: sc });
     }
     scored.sort(function(a, b) { return b.sc - a.sc; });
     return scored.map(function(x) { return x.v; });
@@ -275,6 +307,7 @@
   }
 
   var PAQ = { tok: 0, seq: null, idx: 0, activeSrc: null };
+  var _abCache = {};
   var _chipCb = null;
   function onChipUpdate(cb) { _chipCb = cb; }
   function emitChip() { if (_chipCb) _chipCb(ANN.on, ANN.busy > 0, _ctxState.lineKey); }
@@ -285,7 +318,7 @@
       try { PAQ.activeSrc.onended = null; PAQ.activeSrc.stop(0); } catch (e) {}
       PAQ.activeSrc = null;
     }
-    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
+    try { if (window.speechSynthesis && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) window.speechSynthesis.cancel(); } catch (e) {}
     ANN.busy = 0;
     emitChip();
   }
@@ -300,88 +333,111 @@
       if (done) done();
     };
     if (!ANN.on || !window.speechSynthesis || !window.SpeechSynthesisUtterance) { fin(); return; }
-    try {
-      loadVoices();
-      if (!_voices.length) { setTimeout(fin, 120); return; }
 
-      // Filter out non-English phrases if the device lacks an Indian/Hindi voice so English voices don't choke on Devanagari!
-      var filtered = list.filter(function(it) {
-        return it.l.indexOf('en') === 0 || hasNativeVoiceFor(it.l);
-      });
-      if (!filtered.length) { fin(); return; }
+    whenVoicesReady(function() {
+      if (myTok !== PAQ.tok) return;
+      try {
+        var filtered = list.filter(function(it) {
+          return it.l.indexOf('en') === 0 || (_voices.length && hasNativeVoiceFor(it.l));
+        });
+        if (!filtered.length) { fin(); return; }
 
-      window.speechSynthesis.cancel();
-      ANN.busy++; emitChip();
+        var needCancel = window.speechSynthesis.speaking || window.speechSynthesis.pending;
+        if (needCancel) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+        ANN.busy++; emitChip();
 
-      var k = _ctxState.lineKey;
-      var p = LPA[k] || {};
-      var paGen = p.paGender || 'female';
-      var idx = 0, doneF = false;
-      var guard = setTimeout(function() { if (!doneF && myTok === PAQ.tok) { doneF = true; fin(); } }, 14000);
-      var finOnce = function() { if (!doneF && myTok === PAQ.tok) { doneF = true; clearTimeout(guard); fin(); } };
+        var k = _ctxState.lineKey;
+        var p = LPA[k] || {};
+        var paGen = p.paGender || 'female';
+        var idx = 0, doneF = false;
+        var guard = setTimeout(function() { if (!doneF && myTok === PAQ.tok) { doneF = true; fin(); } }, 26000);
+        var finOnce = function() { if (!doneF && myTok === PAQ.tok) { doneF = true; clearTimeout(guard); fin(); } };
 
-      function speakNext() {
-        if (doneF || myTok !== PAQ.tok) return;
-        if (idx >= filtered.length) { finOnce(); return; }
-        var it = filtered[idx++];
-        var u = new SpeechSynthesisUtterance(it.t);
-        u.lang = it.l;
-        u.rate = 0.95;
-        u.pitch = paGen === 'male' ? 0.95 : 1.02;
-        u.volume = 0.90;
+        function speakNext() {
+          if (doneF || myTok !== PAQ.tok) return;
+          if (idx >= filtered.length) { finOnce(); return; }
+          var it = filtered[idx++];
+          var u = new SpeechSynthesisUtterance(String(it.t || '').replace(/[…·—]/g, ', '));
+          u.lang = it.l;
+          u.rate = 0.95;
+          u.pitch = paGen === 'male' ? 0.95 : 1.02;
+          u.volume = 0.90;
 
-        var cands = pickRankedVoices(it.l, paGen);
-        if (cands.length) u.voice = cands[0];
+          var cands = pickRankedVoices(it.l, paGen);
+          if (cands.length) u.voice = cands[0];
 
-        u.onend = function() { if (myTok === PAQ.tok) setTimeout(speakNext, 260); };
-        u.onerror = function() { if (myTok === PAQ.tok) setTimeout(speakNext, 120); };
-        window.speechSynthesis.speak(u);
-      }
-      speakNext();
-    } catch (e) { fin(); }
+          u.onend = function() { if (myTok === PAQ.tok) setTimeout(speakNext, 260); };
+          u.onerror = function() { if (myTok === PAQ.tok) setTimeout(speakNext, 120); };
+          window.speechSynthesis.speak(u);
+        }
+        setTimeout(speakNext, needCancel ? 60 : 10);
+      } catch (e) { fin(); }
+    }, 450);
   }
 
-  // Gender-Differentiated Natural NPC Voice Engine (strictly separates female/male voices!)
+  // Gender-Differentiated Natural NPC Voice Engine (strictly separates female/male voices across en-IN/en-GB/en-US!)
   var lastNpcVoiceAt = 0;
   function speakNPC(info) {
     if (!ANN.on || !ANN.npcVoice || ANN.busy > 0 || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
     var now = performance.now();
-    if (now - lastNpcVoiceAt < 6500) return;
+    if (now - lastNpcVoiceAt < 5200) return;
     try {
       if (window.speechSynthesis.speaking || window.speechSynthesis.pending) return;
 
       loadVoices();
-      if (!_voices.length) return;
-
       var gender = info.gender === 'female' ? 'female' : 'male';
       var oppGender = gender === 'female' ? 'male' : 'female';
-      var cands = pickRankedVoices('en-IN', gender);
-      if (!cands.length) cands = pickRankedVoices('en-US', gender);
-      if (!cands.length) return;
+      var cleanTxt = String(info.text || '').replace(/^[^:]{1,22}:\s*/, '').replace(/[…·—]/g, ', ').trim();
+      if (!cleanTxt) return;
 
-      // Prefer voices strictly matching gender, else neutral/unknown, avoiding opposite gender
-      var exact = cands.filter(function(v) { return guessGender(v) === gender; });
-      var safe = exact.length ? exact : cands.filter(function(v) { return guessGender(v) !== oppGender; });
-      var pool = safe.length ? safe : cands;
-      var chosen = pool[Math.abs(info.voiceId || 0) % Math.min(3, pool.length)];
+      var u = new SpeechSynthesisUtterance(cleanTxt);
+      var pitchShift = 0;
 
-      var u = new SpeechSynthesisUtterance(info.text);
-      u.voice = chosen;
-      u.lang = chosen.lang || 'en-IN';
+      if (_voices.length) {
+        var cands = pickRankedVoices('en-IN', gender)
+          .concat(pickRankedVoices('en-GB', gender))
+          .concat(pickRankedVoices('en-US', gender))
+          .concat(pickRankedVoices('en', gender));
+        // Deduplicate by voiceURI/name while preserving rank order
+        var seen = {}, uniq = [];
+        for (var i = 0; i < cands.length; i++) {
+          var key = (cands[i].voiceURI || cands[i].name);
+          if (!seen[key]) { seen[key] = 1; uniq.push(cands[i]); }
+        }
+        var exact = uniq.filter(function(v) { return guessGender(v) === gender; });
+        var safe = exact.length ? exact : uniq.filter(function(v) { return guessGender(v) !== oppGender; });
+        var pool = safe.length ? safe : uniq;
+        if (pool.length) {
+          var chosen = pool[Math.abs(info.voiceId || 0) % Math.min(3, pool.length)];
+          u.voice = chosen;
+          u.lang = chosen.lang || 'en-IN';
+          if (guessGender(chosen) === oppGender) {
+            pitchShift = gender === 'female' ? 0.22 : -0.18;
+          }
+        } else {
+          u.lang = 'en-IN';
+          pitchShift = gender === 'female' ? 0.14 : -0.12;
+        }
+      } else {
+        // Proceed with browser default voice if voices haven't populated asynchronously yet
+        u.lang = 'en-IN';
+        pitchShift = gender === 'female' ? 0.14 : -0.12;
+      }
 
       // Gentle natural vocal register by gender & age
       var isElderly = info.ageGroup === 'elderly';
       var isYouth = info.ageGroup === 'youth';
       var vOff = ((info.voiceId || 0) % 5) * 0.015;
       if (gender === 'female') {
-        u.pitch = isElderly ? 0.96 : (1.03 + vOff);
+        u.pitch = Math.max(0.7, Math.min(1.5, (isElderly ? 0.96 : (1.03 + vOff)) + pitchShift));
         u.rate = isElderly ? 0.89 : (isYouth ? 1.03 : 0.97);
       } else {
-        u.pitch = isElderly ? 0.86 : (0.89 + vOff);
+        u.pitch = Math.max(0.62, Math.min(1.3, (isElderly ? 0.86 : (0.89 + vOff)) + pitchShift));
         u.rate = isElderly ? 0.88 : (isYouth ? 1.02 : 0.96);
       }
 
-      var atten = Math.max(0.24, Math.min(0.62, 0.65 * (1 - (info.dist || 2) / 11)));
+      var d = (typeof info.dist === 'number' && Number.isFinite(info.dist)) ? Math.max(0, info.dist) : 2;
+      var atten = Math.max(0.24, Math.min(0.66, 0.68 * (1 - d / 11)));
       u.volume = atten;
 
       lastNpcVoiceAt = now;
@@ -389,31 +445,45 @@
     } catch (e) {}
   }
 
+  function playDecodedBuffer(tok, buf) {
+    if (tok !== PAQ.tok || !AU.ready || !ANN.ctx || ANN.ctx.state !== 'running') {
+      if (tok === PAQ.tok) setTimeout(function() { paStep(tok); }, 60);
+      return;
+    }
+    var s = ANN.ctx.createBufferSource(); s.buffer = buf;
+    var g = ANN.ctx.createGain(); g.gain.value = 0.92;
+    s.connect(g); g.connect(AU.paSpeakerBus);
+    PAQ.activeSrc = s;
+    ANN.busy++; emitChip();
+    s.onended = function() {
+      if (PAQ.activeSrc === s) PAQ.activeSrc = null;
+      if (tok !== PAQ.tok) return;
+      ANN.busy = Math.max(0, ANN.busy - 1); emitChip();
+      setTimeout(function() { paStep(tok); }, 280);
+    };
+    s.start();
+  }
+
   function paStep(tok) {
     if (tok !== PAQ.tok || !PAQ.seq) return;
     var it = PAQ.seq[PAQ.idx++];
     if (!it) { PAQ.seq = null; return; }
-    if (it.chime) { paChime(it.chime, _ctxState.lineKey); setTimeout(function() { paStep(tok); }, 640); return; }
+    if (it.chime) {
+      paChime(it.chime, _ctxState.lineKey);
+      var waitMs = (it.chime === 'wait') ? 720 : 1100;
+      setTimeout(function() { paStep(tok); }, waitMs);
+      return;
+    }
     if (it.f) {
+      auInit(); var c = ac();
+      if (!c || !AU.ready || c.state !== 'running') { paStep(tok); return; }
+      if (_abCache[it.f]) { playDecodedBuffer(tok, _abCache[it.f]); return; }
       var ab = ANN.on ? fileAB(it.f) : null;
       if (!ab) { paStep(tok); return; }
-      auInit(); var c = ac();
-      if (!c || !AU.ready) { paStep(tok); return; }
       try {
         c.decodeAudioData(ab, function(buf) {
-          if (tok !== PAQ.tok) return;
-          var s = c.createBufferSource(); s.buffer = buf;
-          var g = c.createGain(); g.gain.value = 0.92;
-          s.connect(g); g.connect(AU.paSpeakerBus);
-          PAQ.activeSrc = s;
-          ANN.busy++; emitChip();
-          s.onended = function() {
-            if (PAQ.activeSrc === s) PAQ.activeSrc = null;
-            if (tok !== PAQ.tok) return;
-            ANN.busy = Math.max(0, ANN.busy - 1); emitChip();
-            setTimeout(function() { paStep(tok); }, 280);
-          };
-          s.start();
+          _abCache[it.f] = buf;
+          playDecodedBuffer(tok, buf);
         }, function() { paStep(tok); });
       } catch (e) { paStep(tok); }
       return;

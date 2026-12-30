@@ -421,7 +421,7 @@
           // Sliding Door Leaves: 2 tall clean glass panes per leaf, zero Z-fighting!
           [-1, 1].forEach(function(leafSign) {
             var leaf = new T.Group();
-            leaf.position.set(sd * 1.45, 2.02, dz + leafSign * 0.395);
+            leaf.position.set(sd * 1.495, 2.02, dz + leafSign * 0.395);
             // Non-overlapping door frame segments
             E.addBatched(leaf, [
               { w: 0.055, h: 0.94, d: 0.77, x: 0, y: -0.53, z: 0 },      // lower solid panel

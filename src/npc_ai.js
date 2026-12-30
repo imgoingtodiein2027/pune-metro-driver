@@ -8,18 +8,18 @@
   var NPC = G.PM_NPC;
 
   var PROFILES = [
-    { id: 'npc_0',  name: 'Aarav Deshmukh',  age: 29, occ: 'Software Engineer', trait: 'confident', spd: 1.32, home: 'apartment', x: 3.4,  y: 0.915, z: 12,  lines: { hi: 'Running late for the Hinjawadi sprint!', bump: 'Whoa, easy buddy—mind the gap.', stare: 'Need directions to District Court?', rain: 'Good thing the canopy is huge!' } },
-    { id: 'npc_1',  name: 'Priya Kulkarni',  age: 24, occ: 'UI Designer',       trait: 'friendly',  spd: 1.20, home: 'apartment', x: 4.5,  y: 0.915, z: 20,  lines: { hi: 'Morning! Lovely day on Purple Line.', bump: 'Oh sorry! Are you okay?', stare: 'Hi! Do we know each other?', rain: 'Monsoon in Pune hits so fast!' } },
-    { id: 'npc_2',  name: 'Rohan Patil',     age: 21, occ: 'College Student',   trait: 'energetic', spd: 1.48, home: 'street',    x: 3.8,  y: 0.915, z: 30,  lines: { hi: 'Bro, did the Swargate train leave?', bump: 'Oops! Sorry bro!', stare: 'Yo, cool outfit!', rain: 'Chai tapri weather for sure!' } },
-    { id: 'npc_3',  name: 'Sneha Joshi',     age: 34, occ: 'Bank Manager',      trait: 'shy',       spd: 1.08, home: 'office',    x: 4.9,  y: 0.915, z: 38,  lines: { hi: 'Hello… excuse me.', bump: 'Oh! Please be careful.', stare: 'Um… can I help you?', rain: 'I hope my train isn’t delayed.' } },
-    { id: 'npc_4',  name: 'Prakash Shinde',  age: 62, occ: 'Retired Teacher',   trait: 'calm',      spd: 0.88, home: 'apartment', x: 3.5,  y: 0.915, z: 48,  lines: { hi: 'Namaskar! Metro is such a blessing.', bump: 'Steady, beta—no hurry.', stare: 'You remind me of my student.', rain: 'Better wait under the roof.' } },
-    { id: 'npc_5',  name: 'Meera Gokhale',   age: 41, occ: 'Boutique Owner',    trait: 'friendly',  spd: 1.15, home: 'grocery',   x: 15.2, y: -13.93, z: 28, lines: { hi: 'Checking Pimpri market prices today!', bump: 'Watch the bags please!', stare: 'Looking for the garment shop?', rain: 'Let me stand under the awning!' } },
-    { id: 'npc_6',  name: 'Siddharth More',  age: 27, occ: 'Data Analyst',      trait: 'nervous',   spd: 1.28, home: 'office',    x: 16.0, y: -13.93, z: 16, lines: { hi: 'Hi—sorry, checking my emails!', bump: 'Ah! Sorry, my fault!', stare: 'Uh… is something wrong?', rain: 'My laptop is getting wet!' } },
-    { id: 'npc_7',  name: 'Ananya Nair',     age: 26, occ: 'Architect',         trait: 'confident', spd: 1.25, home: 'office',    x: 18.2, y: -13.93, z: 32, lines: { hi: 'Love the vaulted roof geometry here.', bump: 'Please give some space.', stare: 'Yes? Admiring the PCMC station?', rain: 'Let’s shelter by the concourse!' } },
-    { id: 'npc_8',  name: 'Vikram Pawar',    age: 37, occ: 'Kirana Owner',      trait: 'friendly',  spd: 1.05, home: 'grocery',   x: 25.0, y: -13.93, z: 38, lines: { hi: 'Fresh stock arrived at Shree Ganesh Kirana!', bump: 'Easy friend, careful!', stare: 'Need milk, bread or snacks?', rain: 'Come inside the shop till it passes!' } },
-    { id: 'npc_9',  name: 'Kavita Chavan',   age: 31, occ: 'Cafe Chef',         trait: 'warm',      spd: 1.18, home: 'restaurant',x: 25.0, y: -13.93, z: 12, lines: { hi: 'Hot masala dosa ready at Vaishali!', bump: 'Oh, careful near the cafe!', stare: 'Hungry? Come grab filter coffee!', rain: 'Hot chai & bhaji weather!' } },
-    { id: 'npc_10', name: 'Nikhil Bhosale',  age: 22, occ: 'Musician',          trait: 'relaxed',   spd: 1.10, home: 'street',    x: 21.5, y: -13.93, z: -4, lines: { hi: 'Practicing acoustic chords by the fountain.', bump: 'Chill bro, all good.', stare: 'Want to hear a tune?', rain: 'Gotta protect the guitar!' } },
-    { id: 'npc_11', name: 'Tanvi Sawant',    age: 28, occ: 'Pharmacist',        trait: 'shy',       spd: 1.12, home: 'street',    x: -19.5,y: -13.93, z: 24, lines: { hi: 'Hello, Apollo store is just ahead.', bump: 'Oh! Sorry.', stare: 'Need medicine or directions?', rain: 'Getting under cover now!' } }
+    { id: 'npc_0',  name: 'Aarav Deshmukh',  gender: 'male',   age: 29, occ: 'Software Engineer', trait: 'confident', arch: 'athletic_jacket',  spd: 1.32, home: 'apartment', x: 3.4,  y: 0.915, z: 12,  lines: { hi: 'Running late for the Hinjawadi sprint!', bump: 'Whoa, easy buddy—mind the gap.', stare: 'Need directions to District Court?', rain: 'Good thing the canopy is huge!' } },
+    { id: 'npc_1',  name: 'Priya Kulkarni',  gender: 'female', age: 24, occ: 'UI Designer',       trait: 'friendly',  spd: 1.20, home: 'apartment', x: 4.5,  y: 0.915, z: 20,  lines: { hi: 'Morning! Lovely day on Purple Line.', bump: 'Oh sorry! Are you okay?', stare: 'Hi! Do we know each other?', rain: 'Monsoon in Pune hits so fast!' } },
+    { id: 'npc_2',  name: 'Rohan Patil',     gender: 'male',   age: 21, occ: 'College Student',   trait: 'energetic', arch: 'lean_youth',       spd: 1.48, home: 'street',    x: 3.8,  y: 0.915, z: 30,  lines: { hi: 'Bro, did the Swargate train leave?', bump: 'Oops! Sorry bro!', stare: 'Yo, cool outfit!', rain: 'Chai tapri weather for sure!' } },
+    { id: 'npc_3',  name: 'Sneha Joshi',     gender: 'female', age: 34, occ: 'Bank Manager',      trait: 'shy',       spd: 1.08, home: 'office',    x: 4.9,  y: 0.915, z: 38,  lines: { hi: 'Hello… excuse me.', bump: 'Oh! Please be careful.', stare: 'Um… can I help you?', rain: 'I hope my train isn’t delayed.' } },
+    { id: 'npc_4',  name: 'Prakash Shinde',  gender: 'male',   age: 62, occ: 'Retired Teacher',   trait: 'calm',      spd: 0.88, home: 'apartment', x: 3.5,  y: 0.915, z: 48,  lines: { hi: 'Namaskar! Metro is such a blessing.', bump: 'Steady, beta—no hurry.', stare: 'You remind me of my student.', rain: 'Better wait under the roof.' } },
+    { id: 'npc_5',  name: 'Meera Gokhale',   gender: 'female', age: 41, occ: 'Boutique Owner',    trait: 'friendly',  spd: 1.15, home: 'grocery',   x: 15.2, y: -13.93, z: 28, lines: { hi: 'Checking Pimpri market prices today!', bump: 'Watch the bags please!', stare: 'Looking for the garment shop?', rain: 'Let me stand under the awning!' } },
+    { id: 'npc_6',  name: 'Siddharth More',  gender: 'male',   age: 27, occ: 'Data Analyst',      trait: 'nervous',   arch: 'slim_commuter',    spd: 1.28, home: 'office',    x: 16.0, y: -13.93, z: 16, lines: { hi: 'Hi—sorry, checking my emails!', bump: 'Ah! Sorry, my fault!', stare: 'Uh… is something wrong?', rain: 'My laptop is getting wet!' } },
+    { id: 'npc_7',  name: 'Ananya Nair',     gender: 'female', age: 26, occ: 'Architect',         trait: 'confident', spd: 1.25, home: 'office',    x: 18.2, y: -13.93, z: 32, lines: { hi: 'Love the vaulted roof geometry here.', bump: 'Please give some space.', stare: 'Yes? Admiring the PCMC station?', rain: 'Let’s shelter by the concourse!' } },
+    { id: 'npc_8',  name: 'Vikram Pawar',    gender: 'male',   age: 37, occ: 'Kirana Owner',      trait: 'friendly',  arch: 'muscular_v_taper', spd: 1.05, home: 'grocery',   x: 25.0, y: -13.93, z: 38, lines: { hi: 'Fresh stock arrived at Shree Ganesh Kirana!', bump: 'Easy friend, careful!', stare: 'Need milk, bread or snacks?', rain: 'Come inside the shop till it passes!' } },
+    { id: 'npc_9',  name: 'Kavita Chavan',   gender: 'female', age: 31, occ: 'Cafe Chef',         trait: 'warm',      spd: 1.18, home: 'restaurant',x: 25.0, y: -13.93, z: 12, lines: { hi: 'Hot masala dosa ready at Vaishali!', bump: 'Oh, careful near the cafe!', stare: 'Hungry? Come grab filter coffee!', rain: 'Hot chai & bhaji weather!' } },
+    { id: 'npc_10', name: 'Nikhil Bhosale',  gender: 'male',   age: 22, occ: 'Musician',          trait: 'relaxed',   arch: 'athletic_jacket',  spd: 1.10, home: 'street',    x: 19.5, y: -13.93, z: -6.5, lines: { hi: 'Practicing acoustic chords by the fountain.', bump: 'Chill bro, all good.', stare: 'Want to hear a tune?', rain: 'Gotta protect the guitar!' } },
+    { id: 'npc_11', name: 'Tanvi Sawant',    gender: 'female', age: 28, occ: 'Pharmacist',        trait: 'shy',       spd: 1.12, home: 'street',    x: -19.5,y: -13.93, z: 24, lines: { hi: 'Hello, Apollo store is just ahead.', bump: 'Oh! Sorry.', stare: 'Need medicine or directions?', rain: 'Getting under cover now!' } }
   ];
 
   // ---------- Geometry, Shelter & Steering Constants ----------
@@ -39,9 +39,9 @@
     { id: 'bakery',    level: 'street',    side: 1,  x: 25.8,  z: -38.0, halfZ: 4.4, faceYaw: -Math.PI / 2 },
     { id: 'apollo',    level: 'street',    side: 1,  x: 25.8,  z: -20.0, halfZ: 4.8, faceYaw: -Math.PI / 2 },
     { id: 'vaishali',  level: 'street',    side: 1,  x: 25.8,  z: 12.0,  halfZ: 5.8, faceYaw: -Math.PI / 2 },
-    { id: 'skywalk_e', level: 'street',    side: 1,  x: 15.6,  z: 30.8,  halfZ: 1.6, faceYaw: Math.PI / 2 },
+    { id: 'skywalk_e', level: 'street',    side: 1,  x: 15.9,  z: 29.8,  halfZ: 1.4, faceYaw: Math.PI / 2 },
     { id: 'kirana',    level: 'street',    side: 1,  x: 25.8,  z: 38.0,  halfZ: 5.2, faceYaw: -Math.PI / 2 },
-    { id: 'chai_tapri',level: 'street',    side: 1,  x: 14.7,  z: 50.0,  halfZ: 1.0, faceYaw: Math.PI / 2 },
+    { id: 'chai_tapri',level: 'street',    side: 1,  x: 13.8,  z: 56.0,  halfZ: 1.2, faceYaw: Math.PI / 2 },
     // West Chinchwad mixed row awnings (facade x=-29.0, awning spans -29.0..-27.2)
     { id: 'garments',  level: 'street',    side: -1, x: -27.9, z: -28.0, halfZ: 4.8, faceYaw: Math.PI / 2 },
     { id: 'residency', level: 'street',    side: -1, x: -27.9, z: -2.0,  halfZ: 5.2, faceYaw: Math.PI / 2 },
@@ -51,9 +51,10 @@
 
   // Street solid obstacles to steer smoothly around (circular/capsule centers)
   var STREET_OBSTACLES = [
+    { x: 22.5, z: 0.0,  r: 5.00 }, // Garden water fountain basin (world.js r=4.7)
     { x: 17.2, z: 14.0, r: 1.65 }, // Glass lift shaft
     { x: 14.2, z: 32.0, r: 0.90 }, // Skywalk street pier
-    { x: 16.2, z: 50.0, r: 1.48 }  // Chai tapri counter core (front apron at x<=14.72 stays clear)
+    { x: 16.2, z: 56.0, r: 1.35 }  // Chai tapri counter core (moved clear of skywalk stair)
   ];
 
   // Reusable scratch output to avoid GC pressure inside hot loop
@@ -274,8 +275,6 @@
         J.elbow[1].rotation.z += (elZ - J.elbow[1].rotation.z) * wb;
       } else {
         n.waveBlend = 0;
-        if (Math.abs(J.arm[1].rotation.z) > 0.001) J.arm[1].rotation.z = 0;
-        if (Math.abs(J.elbow[1].rotation.z) > 0.001) J.elbow[1].rotation.z = 0;
       }
     }
 
@@ -289,10 +288,13 @@
         var relYaw = shortestAngleDiff(Math.atan2(px - n.x, pz - n.z), n.yaw);
         var clamped = clamp(relYaw, -0.58, 0.58);
         n.headLookYaw += (clamped - n.headLookYaw) * (1 - Math.exp(-7.0 * safeDt));
-        ud.head.rotation.y += (n.headLookYaw - ud.head.rotation.y) * (1 - Math.exp(-8.5 * safeDt));
       } else if (Math.abs(n.headLookYaw) > 0.005) {
         n.headLookYaw *= Math.exp(-5.0 * safeDt);
-        ud.head.rotation.y += (n.headLookYaw - ud.head.rotation.y) * 0.15;
+      } else {
+        n.headLookYaw = 0;
+      }
+      if (Math.abs(n.headLookYaw) > 0.002) {
+        ud.head.rotation.y = clamp(ud.head.rotation.y + n.headLookYaw, -0.65, 0.65);
       }
     }
   }
@@ -315,7 +317,8 @@
         : pf.occ.indexOf('Retired') >= 0 ? 'elderly'
         : pf.occ.indexOf('Owner') >= 0 ? 'shopper'
         : 'office';
-      var mesh = NPC.person(parentGroup, pf.x, pf.y, pf.z, i + 40, D.NPC_TYPES[tk]);
+      var typeObj = Object.assign({}, D.NPC_TYPES[tk], { gender: pf.gender });
+      var mesh = NPC.person(parentGroup, pf.x, pf.y, pf.z, i + 40, typeObj, null, false, pf.arch || null);
       var turnRate = 3.4 + (pf.trait === 'energetic' ? 1.0 : (pf.trait === 'calm' || pf.age > 55 ? -0.75 : 0));
       var initYaw = i % 2 ? -Math.PI / 2 : Math.PI / 2;
       list.push({
@@ -537,7 +540,13 @@
 
           // Hysteresis exit for step-aside/flee
           if (n.state === 'flee' && n.stepAsideTimer <= 0 && (distP > 6.2 || playerSpeed < 1.8)) {
-            n.state = raining ? 'shelter' : 'walk';
+            if (raining) {
+              n.state = 'shelter';
+              var shR = findNearestShelter(n, i);
+              if (shR) { n.shelterRef = shR; n.tx = shR.x; n.tz = shR.z; }
+            } else {
+              n.state = 'walk';
+            }
             n.stepAsideCooldown = 2.8;
             n.decisionTimer = Math.min(n.decisionTimer, 0.25);
           }
@@ -550,6 +559,7 @@
             n.moodTimer = 28.0;
             n.waveTimer = 0;
             n.chatTimer = 0;
+            n.stareBackTimer = Math.max(n.stareBackTimer || 0, 1.8);
             n.desiredYaw = Math.atan2(px - n.x, pz - n.z);
             // Gentle step back away from collision
             n.tx = n.x + toX * 1.4;
@@ -571,7 +581,6 @@
               n.state = 'flee';
               n.stepAsideTimer = 1.6;
               n.chatTimer = 0;
-              // Perpendicular to player forward direction, picking whichever side pushes away from path
               var cross = pfwdX * toZ - pfwdZ * toX;
               var sideSign = cross >= 0 ? -1 : 1;
               var sx = -pfwdZ * sideSign * 2.2 + toX * 1.5;
@@ -609,6 +618,7 @@
                 n.sayCooldown = 10.0;
                 NPC.npcSay(n.mesh, n.profile.lines.stare, 2.8, camPos);
               }
+              if (onSendEvent) onSendEvent({ npcId: n.id, event: 'stare', mood: n.mood });
             } else if (n.stareBackTimer > 0) {
               n.desiredYaw = Math.atan2(px - n.x, pz - n.z);
             }
@@ -619,7 +629,8 @@
             }
           }
 
-          // Occasional spontaneous friendly wave when welcoming NPC spots calm approaching player
+          // Occasional spontaneous friendly wave when welcoming NPC actually sees approaching player in front FOV
+          var npcFwdDot = Math.sin(n.yaw) * (-toX) + Math.cos(n.yaw) * (-toZ);
           if (
             sameFloor &&
             !raining &&
@@ -628,6 +639,7 @@
             distP > 1.8 && distP < 4.8 &&
             playerSpeed < 2.4 &&
             gazeDot > 0.55 &&
+            npcFwdDot > 0.35 &&
             n.waveCooldown <= 0 &&
             (warm || n.memory.trust > 10)
           ) {
@@ -638,6 +650,7 @@
               n.sayCooldown = 14.0;
               NPC.npcSay(n.mesh, n.profile.lines.hi, 2.6, camPos);
             }
+            if (onSendEvent) onSendEvent({ npcId: n.id, event: 'wave', mood: n.mood });
           }
 
           // Release chat cleanly once timer ends
@@ -665,19 +678,24 @@
                 }
               }
             } else if (n.shelterRef) {
-              // Subtle shuffle beneath same awning during long rain
               n.tx = clamp(n.shelterRef.x + (Math.random() - 0.5) * 0.4, n.y > 0 ? 2.6 : (n.homeSide >= 0 ? 14.3 : -28.2), n.y > 0 ? 5.4 : (n.homeSide >= 0 ? 26.1 : -17.8));
               n.tz = clamp(n.shelterRef.z + (Math.random() - 0.5) * n.shelterRef.halfZ * 1.6, n.shelterRef.z - n.shelterRef.halfZ, n.shelterRef.z + n.shelterRef.halfZ);
             }
 
-            // Occasional NPC-to-NPC conversation when two peers stand close
+            // Two-sided NPC-to-NPC conversation when two peers stand close
             if (distP < 18 && n.sayCooldown <= 0 && !raining) {
               for (var j = 0; j < npcs.length; j++) {
-                if (j !== i && Math.abs(npcs[j].y - n.y) < 1 && Math.hypot(npcs[j].x - n.x, npcs[j].z - n.z) < 2.6) {
+                var peer = npcs[j];
+                if (j !== i && peer.state !== 'flee' && peer.state !== 'chat' && Math.abs(peer.y - n.y) < 1 && Math.hypot(peer.x - n.x, peer.z - n.z) < 2.6) {
+                  var cDur = 4.2 + Math.random() * 2.8;
                   n.state = 'chat';
-                  n.chatTimer = 4.2 + Math.random() * 2.8;
+                  n.chatTimer = cDur;
                   n.sayCooldown = 16 + Math.random() * 8;
-                  n.desiredYaw = Math.atan2(npcs[j].x - n.x, npcs[j].z - n.z);
+                  n.desiredYaw = Math.atan2(peer.x - n.x, peer.z - n.z);
+                  peer.state = 'chat';
+                  peer.chatTimer = cDur;
+                  peer.sayCooldown = Math.max(peer.sayCooldown, cDur + 4);
+                  peer.desiredYaw = Math.atan2(n.x - peer.x, n.z - peer.z);
                   NPC.npcSay(n.mesh, n.profile.lines.hi, 2.6, camPos);
                   break;
                 }
@@ -725,7 +743,6 @@
             n.z += sf.depenZ * 0.5;
           }
 
-          // For far LOD NPCs (>= 36m), integrate position only on throttled AI ticks!
           if (!nearAnim) {
             var prevFX = n.x, prevFZ = n.z;
             n.x += n.vx * stepDt;
@@ -741,8 +758,6 @@
           }
         }
 
-        // For nearby animated NPCs (< 36m), smoothly integrate cached steering velocity every visual frame
-        // (Zero double-integration since the throttled runAI block skips integration when nearAnim is true!)
         if (nearAnim && safeDt > 0) {
           var prevX = n.x, prevZ = n.z;
           n.x += n.vx * safeDt;
@@ -761,21 +776,27 @@
         }
       }
 
+      // Smooth ground surface height on street park plaza (-13.87) & lawn (-13.90) so shoes never sink!
+      if (n.y <= -8) {
+        var surfY = -13.93;
+        if (n.x >= 19.4 && n.x <= 23.6 && Math.abs(n.z) <= 55) surfY = -13.87;
+        else if (n.x >= 13.5 && n.x < 24.8 && Math.abs(n.z) <= 59) surfY = -13.90;
+        n.y += (surfY - n.y) * Math.min(1, safeDt * 12);
+      }
+
       // Apply transform & smooth animation pose every visual frame (only full rig when near!)
       n.mesh.position.set(n.x, n.y, n.z);
       n.mesh.rotation.y = n.yaw;
       if (nearAnim) {
         if (n._moving) {
-          // Match exact leg cadence to real ground displacement (eliminates foot-sliding!)
           var useSprint = n.groundSpeed > 1.85;
           var sc = (n.mesh.userData && n.mesh.userData.sc) ? n.mesh.userData.sc : 1.0;
           var stepLen = (useSprint ? 1.08 : 0.76) * sc;
-          n.walkPhase += (n.groundSpeed / Math.max(0.4, stepLen)) * Math.PI * safeDt;
-          if (n.walkPhase > Math.PI * 200) n.walkPhase -= Math.PI * 200;
-          var freq = useSprint ? 8.6 : 5.6;
-          NPC.walkPose(n.mesh, n.walkPhase / freq, useSprint);
+          var freq = useSprint ? 8.8 : 5.6;
+          n._walkTime = (n._walkTime || 0) + ((n.groundSpeed / Math.max(0.4, stepLen)) * Math.PI * safeDt) / freq;
+          NPC.walkPose(n.mesh, n._walkTime, useSprint);
         } else {
-          NPC.pose(n.mesh, false, n.state === 'phone');
+          NPC.pose(n.mesh, false, n.state === 'phone', n.state);
         }
         applyWaveAndLook(n, safeDt, tNow, sameFloor, distP, px, pz);
       }
