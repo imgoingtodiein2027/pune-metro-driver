@@ -597,19 +597,25 @@
 
   function computeEffectiveParams() {
     var p = QUALITY_PRESETS[quality] || QUALITY_PRESETS.balanced;
+    var activeBudget = getActiveBudgetMB();
+    var is128 = activeBudget <= 160;
     var lvl = vramState.scalerLevel;
     var scaleMul = lvl === 0 ? 1.0 : lvl === 1 ? 0.85 : lvl === 2 ? 0.72 : 0.62;
     var effResScale = Math.max(0.55, +(p.resScale * scaleMul).toFixed(2));
     var effShadow = p.shadows ? Math.min(maxTexSize, p.shadowSize) : 0;
-    if (lvl === 1 && effShadow > 2048) effShadow = 2048;
+    if (is128 && effShadow > 512) effShadow = 512;
+    else if (lvl === 1 && effShadow > 2048) effShadow = 2048;
     else if (lvl === 2 && effShadow > 1024) effShadow = 1024;
     else if (lvl >= 3 && effShadow > 512) effShadow = 512;
     var effTexRes = p.texRes;
+    if (is128 && effTexRes > 256) effTexRes = 256;
     if (lvl === 1 && effTexRes > 256) effTexRes = 256;
     else if (lvl >= 2 && effTexRes > 128) effTexRes = 128;
-    var effPoolMB = Math.max(24, Math.min(getActiveBudgetMB() * 0.62, p.texPoolMB * scaleMul));
+    var effPoolMB = is128
+      ? Math.max(16, Math.min(32, p.texPoolMB * scaleMul))
+      : Math.max(24, Math.min(activeBudget * 0.62, p.texPoolMB * scaleMul));
 
-    vramState.budgetMB = getActiveBudgetMB();
+    vramState.budgetMB = activeBudget;
     vramState.resScale = effResScale;
     vramState.effShadowSize = effShadow;
     vramState.effTexRes = effTexRes;

@@ -283,6 +283,7 @@ HTML_TEMPLATE = f"""<!doctype html>
             <span>Auto VRAM Budget</span>
             <div class="seg-group" style="flex-wrap:wrap">
               <button class="seg-btn" data-vram="0" type="button">Auto</button>
+              <button class="seg-btn" data-vram="128" type="button">128M</button>
               <button class="seg-btn" data-vram="256" type="button">256M</button>
               <button class="seg-btn" data-vram="512" type="button">512M</button>
               <button class="seg-btn" data-vram="1024" type="button">1G</button>
