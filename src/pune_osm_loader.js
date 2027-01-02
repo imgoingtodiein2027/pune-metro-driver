@@ -236,6 +236,7 @@
 
     // Auto-load real surveyed OpenStreetMap chunks committed under assets/osm/ (ODbL 1.0)
     var osmStats = { chunks: 0, roads: 0, buildings: 0, busStops: 0, pois: 0, attribution: '© OpenStreetMap contributors (ODbL 1.0)' };
+    var chunkEntries = [];
     function makeOsmFacadeMat(baseHex, trimHex, tintHex, seed) {
       var texObj = E.makeCanvasTex(256, 256, function(g) {
         g.fillStyle = baseHex;
@@ -423,6 +424,15 @@
         if (poiPosts.length) E.addBatched(sub, poiPosts, E.M(0x334155));
         if (poiBoards.length) E.addBatched(sub, poiBoards, E.M(0x0284c7));
 
+        // Store chunk centroid for lightweight distance-based visibility culling on low-VRAM devices
+        var sumX = 0, sumZ = 0, cntC = 0;
+        (json.buildings || []).forEach(function(b) {
+          var bx = Number(b.x), bz = Number(b.z);
+          if (Number.isFinite(bx) && Number.isFinite(bz)) { sumX += bx; sumZ += bz; cntC++; }
+        });
+        sub.userData = { cx: cntC ? sumX / cntC : 0, cz: cntC ? sumZ / cntC : 0, slug: slug };
+        chunkEntries.push(sub);
+
         osmStats.chunks++;
         osmStats.buildings += keptBldgs;
         osmStats.roads += (json.roads || []).length;
@@ -436,12 +446,22 @@
       });
     }).catch(function() {});
 
+    function updateChunkVisibility(px, pz, maxDist) {
+      var lim = Number(maxDist) > 0 ? Number(maxDist) : 1400;
+      for (var i = 0; i < chunkEntries.length; i++) {
+        var ch = chunkEntries[i];
+        var d = Math.hypot((ch.userData.cx || 0) - px, (ch.userData.cz || 0) - pz);
+        ch.visible = d <= lim;
+      }
+    }
+
     return {
       root: root,
       osmGroup: osmGroup,
       busStops: busStops,
       parkings: parkings,
       osmStats: osmStats,
+      updateChunkVisibility: updateChunkVisibility,
       importOsmJson: importOsmJson,
       sources: [
         { name: 'OpenStreetMap', role: 'Real PCMC, Shivajinagar & Old Pune chunks loaded (ODbL 1.0)', url: 'https://www.openstreetmap.org' },

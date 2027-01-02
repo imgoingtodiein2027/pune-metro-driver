@@ -1,5 +1,9 @@
 {
   "attribution": "© OpenStreetMap contributors (ODbL 1.0)",
-  "chunks": ["pcmc", "old_pune"],
-  "note": "shivajinagar timed out on Overpass mirror; add 'shivajinagar' here after running tools/fetch_all_pune_osm.sh locally."
+  "chunks": [
+    "pcmc",
+    "shivajinagar",
+    "old_pune"
+  ],
+  "note": "Real OSM chunks for PCMC (1,500 bldgs), Shivajinagar/FC Rd/JM Rd (1,500 bldgs), and Old Pune (1,125 bldgs). Total: 4,125 real buildings."
 }

@@ -1564,6 +1564,12 @@
         net.tickRemotes(dt, vx);
       }
 
+      if (osmMobility && osmMobility.updateChunkVisibility && (!loop._lastOsmCull || now - loop._lastOsmCull >= 1000)) {
+        loop._lastOsmCull = now;
+        var cullDist = (E.getQuality && E.getQuality() === 'low') ? 1100 : 1800;
+        osmMobility.updateChunkVisibility(S.px || 0, S.pz || 0, cullDist);
+      }
+
       if (S.phase !== 'intro' && now - lastAudioSec > 66) {
         lastAudioSec = now;
         var insidP = S.camMode === 'cab' || (S.camMode === 'walk' && inTrain());
