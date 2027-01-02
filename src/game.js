@@ -278,8 +278,19 @@
     var callManager = G.PM_WEBRTC ? G.PM_WEBRTC.createCallManager(
       function(sig) { if (net && net.connected) net.send(sig); },
       function(ev, info) {
-        if (ev === 'incoming') setMsg('Incoming WebRTC call from ' + (info.fromName || 'player'), 4.0);
-        else if (ev === 'error') setMsg('WebRTC: ' + info.message, 2.8);
+        if (ev === 'incoming') setMsg('Incoming voice call from ' + (info.fromName || 'player') + ' · Click Mic to answer', 4.0);
+        else if (ev === 'remote_stream' && info && info.stream) {
+          var elAudio = document.getElementById('mpRemoteAudio');
+          if (elAudio) {
+            elAudio.srcObject = info.stream;
+            var pp = elAudio.play();
+            if (pp && typeof pp.catch === 'function') pp.catch(function() {});
+          }
+          setMsg('Voice speaker connected!', 2.2);
+        } else if (ev === 'ended') {
+          var elEnd = document.getElementById('mpRemoteAudio');
+          if (elEnd) elEnd.srcObject = null;
+        } else if (ev === 'error') setMsg('Voice: ' + info.message, 2.8);
       }
     ) : null;
 

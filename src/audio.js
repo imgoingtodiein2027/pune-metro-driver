@@ -15,8 +15,14 @@
     var C = window.AudioContext || window.webkitAudioContext;
     if (!C) return null;
     try {
-      ANN.ctx = ANN.ctx || new C();
-      if (ANN.ctx.state === 'suspended') ANN.ctx.resume();
+      if (!ANN.ctx || ANN.ctx.state === 'closed') {
+        ANN.ctx = new C();
+        AU.ready = false;
+      }
+      if (ANN.ctx.state === 'suspended') {
+        var rp = ANN.ctx.resume();
+        if (rp && typeof rp.catch === 'function') rp.catch(function() {});
+      }
       return ANN.ctx;
     } catch (e) { return null; }
   }
@@ -108,7 +114,7 @@
   function auSet(nd, v, t) {
     if (!AU.ready || !nd) return;
     if (!Number.isFinite(v)) v = 0;
-    try { nd.gain.setTargetAtTime(Math.max(0, v), ANN.ctx.currentTime, t == null ? .16 : t); } catch (e) {}
+    try { nd.gain.setTargetAtTime(Math.max(0, Math.min(1, v)), ANN.ctx.currentTime, t == null ? .16 : t); } catch (e) {}
   }
 
   function auEnv(o) {
@@ -127,13 +133,15 @@
   }
 
   function auTone(c, t, f, dur, vol, type, dest) {
+    var safeDur = Math.max(0.03, Number(dur) || 0.05);
+    var safeVol = Math.max(0.0005, Math.min(1, Number(vol) || 0.1));
     var o = c.createOscillator(), g = c.createGain();
     o.type = type || 'sine'; o.frequency.value = f;
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(vol, t + .02);
-    g.gain.exponentialRampToValueAtTime(.001, t + dur);
+    g.gain.linearRampToValueAtTime(safeVol, t + .02);
+    g.gain.exponentialRampToValueAtTime(.001, t + safeDur);
     o.connect(g); g.connect(dest || AU.paSpeakerBus);
-    o.start(t); o.stop(t + dur + .05);
+    o.start(t); o.stop(t + safeDur + .05);
   }
 
   function paChime(kind, k) {
@@ -378,7 +386,7 @@
   // Gender-Differentiated Natural NPC Voice Engine (strictly separates female/male voices across en-IN/en-GB/en-US!)
   var lastNpcVoiceAt = 0;
   function speakNPC(info) {
-    if (!ANN.on || !ANN.npcVoice || ANN.busy > 0 || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+    if (!ANN.npcVoice || ANN.busy > 0 || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
     var now = performance.now();
     if (now - lastNpcVoiceAt < 5200) return;
     try {
@@ -571,16 +579,17 @@
 
   function togglePA() {
     ANN.on = !ANN.on;
-    paCancel(); auInit();
-    if (AU.paGain) AU.paGain.gain.value = ANN.on ? 1 : 0;
+    paCancel();
+    if (ANN.on) auInit();
+    if (AU.paGain) auSet(AU.paGain, ANN.on ? 1 : 0, 0.04);
     emitChip();
     return ANN.on;
   }
 
   function toggleSFX() {
     ANN.sfx = !ANN.sfx;
-    auInit();
-    if (AU.sfxGain) AU.sfxGain.gain.value = ANN.sfx ? 1 : 0;
+    if (ANN.sfx) auInit();
+    if (AU.sfxGain) auSet(AU.sfxGain, ANN.sfx ? 1 : 0, 0.04);
     return ANN.sfx;
   }
 

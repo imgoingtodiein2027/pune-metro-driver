@@ -3246,7 +3246,10 @@ canvas#c {
             <button class="btn-pill" id="mpCopyLinkBtn" type="button">Copy Invite Link</button>
             <button class="btn-pill" id="mpRespawnBtn" type="button">Respawn</button>
             <button class="btn-pill" id="mpWeatherBtn" type="button">Weather: Clear</button>
+            <button class="btn-pill" id="mpMicBtn" type="button" title="Toggle microphone for live voice chat">Mic: Off</button>
+            <button class="btn-pill" id="mpSpeakerBtn" type="button" title="Toggle speaker output for live voice chat">Speaker: On</button>
           </div>
+          <audio id="mpRemoteAudio" autoplay playsinline style="display:none"></audio>
           <div id="mpStatus" class="muted-text" style="font-size:12px;margin-bottom:8px">Offline single-player mode · Max 100 players/server · Run <code>node server/server.js</code> or Colyseus 0.18 (<code>:2567</code>).</div>
           <div id="mpPlayersHdr" style="font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:4px">Connected Players (Squad+ · max 5)</div>
           <div id="mpPlayers" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;font-size:12px"></div>
@@ -4169,8 +4172,14 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     var C = window.AudioContext || window.webkitAudioContext;
     if (!C) return null;
     try {
-      ANN.ctx = ANN.ctx || new C();
-      if (ANN.ctx.state === 'suspended') ANN.ctx.resume();
+      if (!ANN.ctx || ANN.ctx.state === 'closed') {
+        ANN.ctx = new C();
+        AU.ready = false;
+      }
+      if (ANN.ctx.state === 'suspended') {
+        var rp = ANN.ctx.resume();
+        if (rp && typeof rp.catch === 'function') rp.catch(function() {});
+      }
       return ANN.ctx;
     } catch (e) { return null; }
   }
@@ -4262,7 +4271,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
   function auSet(nd, v, t) {
     if (!AU.ready || !nd) return;
     if (!Number.isFinite(v)) v = 0;
-    try { nd.gain.setTargetAtTime(Math.max(0, v), ANN.ctx.currentTime, t == null ? .16 : t); } catch (e) {}
+    try { nd.gain.setTargetAtTime(Math.max(0, Math.min(1, v)), ANN.ctx.currentTime, t == null ? .16 : t); } catch (e) {}
   }
 
   function auEnv(o) {
@@ -4281,13 +4290,15 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
   }
 
   function auTone(c, t, f, dur, vol, type, dest) {
+    var safeDur = Math.max(0.03, Number(dur) || 0.05);
+    var safeVol = Math.max(0.0005, Math.min(1, Number(vol) || 0.1));
     var o = c.createOscillator(), g = c.createGain();
     o.type = type || 'sine'; o.frequency.value = f;
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(vol, t + .02);
-    g.gain.exponentialRampToValueAtTime(.001, t + dur);
+    g.gain.linearRampToValueAtTime(safeVol, t + .02);
+    g.gain.exponentialRampToValueAtTime(.001, t + safeDur);
     o.connect(g); g.connect(dest || AU.paSpeakerBus);
-    o.start(t); o.stop(t + dur + .05);
+    o.start(t); o.stop(t + safeDur + .05);
   }
 
   function paChime(kind, k) {
@@ -4532,7 +4543,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
   // Gender-Differentiated Natural NPC Voice Engine (strictly separates female/male voices across en-IN/en-GB/en-US!)
   var lastNpcVoiceAt = 0;
   function speakNPC(info) {
-    if (!ANN.on || !ANN.npcVoice || ANN.busy > 0 || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+    if (!ANN.npcVoice || ANN.busy > 0 || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
     var now = performance.now();
     if (now - lastNpcVoiceAt < 5200) return;
     try {
@@ -4725,16 +4736,17 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
 
   function togglePA() {
     ANN.on = !ANN.on;
-    paCancel(); auInit();
-    if (AU.paGain) AU.paGain.gain.value = ANN.on ? 1 : 0;
+    paCancel();
+    if (ANN.on) auInit();
+    if (AU.paGain) auSet(AU.paGain, ANN.on ? 1 : 0, 0.04);
     emitChip();
     return ANN.on;
   }
 
   function toggleSFX() {
     ANN.sfx = !ANN.sfx;
-    auInit();
-    if (AU.sfxGain) AU.sfxGain.gain.value = ANN.sfx ? 1 : 0;
+    if (ANN.sfx) auInit();
+    if (AU.sfxGain) auSet(AU.sfxGain, ANN.sfx ? 1 : 0, 0.04);
     return ANN.sfx;
   }
 
@@ -25436,8 +25448,19 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     var callManager = G.PM_WEBRTC ? G.PM_WEBRTC.createCallManager(
       function(sig) { if (net && net.connected) net.send(sig); },
       function(ev, info) {
-        if (ev === 'incoming') setMsg('Incoming WebRTC call from ' + (info.fromName || 'player'), 4.0);
-        else if (ev === 'error') setMsg('WebRTC: ' + info.message, 2.8);
+        if (ev === 'incoming') setMsg('Incoming voice call from ' + (info.fromName || 'player') + ' · Click Mic to answer', 4.0);
+        else if (ev === 'remote_stream' && info && info.stream) {
+          var elAudio = document.getElementById('mpRemoteAudio');
+          if (elAudio) {
+            elAudio.srcObject = info.stream;
+            var pp = elAudio.play();
+            if (pp && typeof pp.catch === 'function') pp.catch(function() {});
+          }
+          setMsg('Voice speaker connected!', 2.2);
+        } else if (ev === 'ended') {
+          var elEnd = document.getElementById('mpRemoteAudio');
+          if (elEnd) elEnd.srcObject = null;
+        } else if (ev === 'error') setMsg('Voice: ' + info.message, 2.8);
       }
     ) : null;
 
@@ -28060,6 +28083,44 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
           if (game.toggleWeather) game.toggleWeather();
           renderMultiState();
         };
+        var micBtn = document.getElementById('mpMicBtn');
+        var spkBtn = document.getElementById('mpSpeakerBtn');
+        if (spkBtn) {
+          var audioEl = document.getElementById('mpRemoteAudio');
+          spkBtn.onclick = function() {
+            if (!audioEl) return;
+            audioEl.muted = !audioEl.muted;
+            spkBtn.textContent = audioEl.muted ? 'Speaker: Off' : 'Speaker: On';
+            setMsgSafe(audioEl.muted ? 'Voice speaker muted' : 'Voice speaker enabled');
+          };
+        }
+        if (micBtn) {
+          micBtn.onclick = function() {
+            var cm = game.callManager;
+            var net = game.net;
+            if (!cm) { setMsgSafe('WebRTC voice module unavailable.'); return; }
+            var st = cm.getState ? cm.getState() : { state: 'idle', muted: false };
+            if (st.state === 'connected' || st.state === 'calling') {
+              var nowMuted = cm.toggleMute();
+              micBtn.textContent = nowMuted ? 'Mic: Muted' : 'Mic: Live';
+              setMsgSafe(nowMuted ? 'Microphone muted' : 'Microphone live');
+            } else if (st.state === 'ringing' && cm.acceptCall) {
+              setMsgSafe('Answering voice call…');
+              micBtn.textContent = 'Mic: Live';
+            } else if (net && net.connected) {
+              var peers = net.remoteList ? net.remoteList() : [];
+              if (!peers.length) {
+                setMsgSafe('Waiting for another player in the room to start voice chat.');
+                return;
+              }
+              cm.startCall(peers[0].id, false).then(function(ok) {
+                if (ok) { micBtn.textContent = 'Mic: Live'; setMsgSafe('Live voice call started with ' + (peers[0].name || 'player')); }
+              });
+            } else {
+              setMsgSafe('Connect to a multiplayer room first to use live mic voice chat.');
+            }
+          };
+        }
         function sendChat() {
           var net = game.net;
           var txt = (chatInp.value || '').trim();

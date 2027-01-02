@@ -540,6 +540,15 @@ if (!fs.existsSync(spatialPath)) {
   // 3d. Slab raycast hit/miss
   test('slab raycast detects hit and miss accurately', () => {
     if (!SM) return skip('no namespace exported');
+    if (typeof SM.segmentIntersectsAABB === 'function') {
+      const hit = SM.segmentIntersectsAABB(0, 0, 25, 0, 10, 20, -2, 2);
+      const miss = SM.segmentIntersectsAABB(0, 0, -20, 0, 10, 20, -2, 2);
+      const missSide = SM.segmentIntersectsAABB(0, 10, 25, 10, 10, 20, -2, 2);
+      assert.equal(hit, true, 'Expected segmentIntersectsAABB hit');
+      assert.equal(miss, false, 'Expected back-facing segment miss');
+      assert.equal(missSide, false, 'Expected parallel offset segment miss');
+      return;
+    }
     const rayFn = SM.raycastAABB || SM.rayAABB || SM.slabRaycast || SM.intersectRayAABB;
     if (typeof rayFn !== 'function') {
       return skip(`no recognized slab raycast function in [${Object.keys(SM).join(', ')}]`);
@@ -576,7 +585,7 @@ if (!fs.existsSync(mapPath)) {
 
   test('A* cross-line transfer route via Civil Court / District Court', () => {
     if (!MD) return skip('no namespace exported');
-    const routeFn = MD.findRoute || MD.astarRoute || MD.planRoute || MD.shortestPath || MD.route;
+    const routeFn = MD.findTransitRoute || MD.findRoute || MD.astarRoute || MD.planRoute || MD.shortestPath || MD.route;
     if (typeof routeFn !== 'function') {
       return skip(`no recognized A* route function in [${Object.keys(MD).join(', ')}]`);
     }

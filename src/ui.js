@@ -1247,6 +1247,44 @@
           if (game.toggleWeather) game.toggleWeather();
           renderMultiState();
         };
+        var micBtn = document.getElementById('mpMicBtn');
+        var spkBtn = document.getElementById('mpSpeakerBtn');
+        if (spkBtn) {
+          var audioEl = document.getElementById('mpRemoteAudio');
+          spkBtn.onclick = function() {
+            if (!audioEl) return;
+            audioEl.muted = !audioEl.muted;
+            spkBtn.textContent = audioEl.muted ? 'Speaker: Off' : 'Speaker: On';
+            setMsgSafe(audioEl.muted ? 'Voice speaker muted' : 'Voice speaker enabled');
+          };
+        }
+        if (micBtn) {
+          micBtn.onclick = function() {
+            var cm = game.callManager;
+            var net = game.net;
+            if (!cm) { setMsgSafe('WebRTC voice module unavailable.'); return; }
+            var st = cm.getState ? cm.getState() : { state: 'idle', muted: false };
+            if (st.state === 'connected' || st.state === 'calling') {
+              var nowMuted = cm.toggleMute();
+              micBtn.textContent = nowMuted ? 'Mic: Muted' : 'Mic: Live';
+              setMsgSafe(nowMuted ? 'Microphone muted' : 'Microphone live');
+            } else if (st.state === 'ringing' && cm.acceptCall) {
+              setMsgSafe('Answering voice call…');
+              micBtn.textContent = 'Mic: Live';
+            } else if (net && net.connected) {
+              var peers = net.remoteList ? net.remoteList() : [];
+              if (!peers.length) {
+                setMsgSafe('Waiting for another player in the room to start voice chat.');
+                return;
+              }
+              cm.startCall(peers[0].id, false).then(function(ok) {
+                if (ok) { micBtn.textContent = 'Mic: Live'; setMsgSafe('Live voice call started with ' + (peers[0].name || 'player')); }
+              });
+            } else {
+              setMsgSafe('Connect to a multiplayer room first to use live mic voice chat.');
+            }
+          };
+        }
         function sendChat() {
           var net = game.net;
           var txt = (chatInp.value || '').trim();

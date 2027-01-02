@@ -396,7 +396,10 @@ HTML_TEMPLATE = f"""<!doctype html>
             <button class="btn-pill" id="mpCopyLinkBtn" type="button">Copy Invite Link</button>
             <button class="btn-pill" id="mpRespawnBtn" type="button">Respawn</button>
             <button class="btn-pill" id="mpWeatherBtn" type="button">Weather: Clear</button>
+            <button class="btn-pill" id="mpMicBtn" type="button" title="Toggle microphone for live voice chat">Mic: Off</button>
+            <button class="btn-pill" id="mpSpeakerBtn" type="button" title="Toggle speaker output for live voice chat">Speaker: On</button>
           </div>
+          <audio id="mpRemoteAudio" autoplay playsinline style="display:none"></audio>
           <div id="mpStatus" class="muted-text" style="font-size:12px;margin-bottom:8px">Offline single-player mode · Max 100 players/server · Run <code>node server/server.js</code> or Colyseus 0.18 (<code>:2567</code>).</div>
           <div id="mpPlayersHdr" style="font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:4px">Connected Players (Squad+ · max 5)</div>
           <div id="mpPlayers" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;font-size:12px"></div>
