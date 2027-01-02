@@ -13,13 +13,18 @@
   };
 
   var quality = 'balanced';
+  var _gpuName = 'WebGL GPU';
+  var _autoBudgetMB = 512;
+  var _isSoftwareGPU = false;
+  var _isNoVram = false;
   var canvas = document.getElementById('c');
   var shell = document.getElementById('shell');
 
+  // Quick pre-probe to avoid allocating expensive software MSAA on CPU-only browsers
   var R = new T.WebGLRenderer({
     canvas: canvas,
     antialias: true,
-    powerPreference: 'high-performance',
+    powerPreference: 'default',
     stencil: false,
     preserveDrawingBuffer: false
   });
@@ -27,6 +32,32 @@
   var maxTexSize = (R.capabilities && R.capabilities.maxTextureSize) ? R.capabilities.maxTextureSize : 2048;
   var isWebGL2 = !!(R.capabilities && R.capabilities.isWebGL2);
   var hasDepthTex = isWebGL2 || !!R.extensions.get('WEBGL_depth_texture');
+
+  // Detect GPU renderer string heuristically for automatic VRAM budget & zero-VRAM CPU mode
+  (function detectGPU() {
+    try {
+      var gl = R.getContext();
+      var ext = gl.getExtension('WEBGL_debug_renderer_info');
+      if (ext) {
+        _gpuName = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || 'WebGL GPU');
+      }
+      var low = _gpuName.toLowerCase();
+      if (/swiftshader|llvmpipe|software/.test(low)) {
+        _isSoftwareGPU = true;
+        _isNoVram = true;
+        _autoBudgetMB = 256;
+        quality = 'low';
+      } else if (/rtx|radeon rx|apple m[1-9]|quadro|arc a7/.test(low)) {
+        _autoBudgetMB = 1024;
+      } else if (/mali|adreno|powervr|intel|uhd|iris|hd graphics|vega/.test(low)) {
+        _isNoVram = true;
+        _autoBudgetMB = 320;
+        quality = 'low';
+      } else {
+        _autoBudgetMB = 512;
+      }
+    } catch (_) {}
+  })();
 
   R.outputEncoding = T.sRGBEncoding;
   R.toneMapping = T.ACESFilmicToneMapping;
@@ -43,24 +74,6 @@
 
   scene.background = new T.Color(0xc4daf0);
   scene.fog = new T.Fog(0xc4daf0, 145, QUALITY_PRESETS[quality].fogFar);
-
-  // Detect GPU renderer string heuristically for automatic VRAM budget default
-  var _gpuName = 'WebGL GPU';
-  var _autoBudgetMB = 512;
-  (function detectGPU() {
-    try {
-      var gl = R.getContext();
-      var ext = gl.getExtension('WEBGL_debug_renderer_info');
-      if (ext) {
-        _gpuName = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || 'WebGL GPU');
-      }
-      var low = _gpuName.toLowerCase();
-      if (/swiftshader|llvmpipe|software/.test(low)) _autoBudgetMB = 384;
-      else if (/rtx|radeon rx|apple m[1-9]|quadro|arc a7/.test(low)) _autoBudgetMB = 1024;
-      else if (/mali|adreno|powervr|intel|uhd|iris/.test(low)) _autoBudgetMB = 320;
-      else _autoBudgetMB = 512;
-    } catch (_) {}
-  })();
 
   // Automatic VRAM Budget Scaler state
   var vramState = {
@@ -618,7 +631,13 @@
     cam.updateProjectionMatrix();
     var bufW = Math.floor(w * Math.max(0.5, effDpr));
     var bufH = Math.floor(h * Math.max(0.5, effDpr));
-    if (postOk) ensureRTs(bufW, bufH);
+    var needPost = eff.p.aaMode > 0 || eff.p.ao > 0.01 || eff.p.bloom > 0.01;
+    if (postOk && needPost) {
+      ensureRTs(bufW, bufH);
+    } else if (typeof disposeRTs === 'function') {
+      disposeRTs();
+      vramState.fboMB = 0;
+    }
   }
   window.addEventListener('resize', resize);
 
@@ -963,9 +982,14 @@
   ];
   var _c1 = new T.Color(), _c2 = new T.Color(), _cTop = new T.Color(), _cHor = new T.Color(), _cFog = new T.Color();
 
+  var _lastSkyTimeMs = 0;
   function updateSky(tSec, under, camPos) {
     skyDome.position.copy(camPos);
-    skyUniforms.timeSec.value = performance.now() * 0.001;
+    var nowSky = performance.now();
+    if (quality !== 'low' || nowSky - _lastSkyTimeMs > 250) {
+      _lastSkyTimeMs = nowSky;
+      skyUniforms.timeSec.value = nowSky * 0.001;
+    }
     var p = QUALITY_PRESETS[quality] || QUALITY_PRESETS.balanced;
     if (under) {
       skyDome.visible = false;
@@ -1081,7 +1105,9 @@
       triangles: _sceneTris || (info.render && info.render.triangles) || 0,
       gpuName: _gpuName,
       manualBudgetMB: vramState.manualBudgetMB,
-      hasDepthTex: hasDepthTex
+      hasDepthTex: hasDepthTex,
+      isNoVram: _isNoVram,
+      isSoftwareGPU: _isSoftwareGPU
     };
   }
 
@@ -1108,6 +1134,8 @@
     updateVramAndScale: updateVramAndScale,
     getRenderStats: getRenderStats,
     getEnvMap: function() { return _envTex; },
+    isNoVram: function() { return _isNoVram; },
+    isSoftwareGPU: function() { return _isSoftwareGPU; },
     setQuality: setQuality,
     setVramBudgetMB: setVramBudgetMB,
     getQuality: function() { return quality; },

@@ -1587,8 +1587,10 @@
         });
       }
 
-      if (E.renderFrame) E.renderFrame(); else E.R.render(E.scene, E.cam);
-      if (E.updateVramAndScale) E.updateVramAndScale(fpsValue, now);
+      if (!document.hidden) {
+        if (E.renderFrame) E.renderFrame(); else E.R.render(E.scene, E.cam);
+        if (E.updateVramAndScale) E.updateVramAndScale(fpsValue, now);
+      }
       cpuAccum += (performance.now() - frameStart);
 
       if (G.PM_UI && G.PM_UI.syncHUD) {
