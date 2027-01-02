@@ -6126,18 +6126,18 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
   var T = G.THREE;
 
   var QUALITY_PRESETS = {
-    low:       { label: 'Low (HD)',  dpr: 1.0,  resScale: 1.00, shadows: false, shadowSize: 512,  shadowEvery: 99, maxCrowd: 18, fogFar: 950,  exposure: 1.08, clouds: 0.75, aniso: 8,  gi: 0.62, ao: 0.00, aa: 'off',      aaMode: 0, bloom: 0.00, texPoolMB: 48,  texRes: 256 },
+    low:       { label: 'Low (HD)',  dpr: 1.0,  resScale: 1.00, shadows: false, shadowSize: 0,    shadowEvery: 99, maxCrowd: 18, fogFar: 950,  exposure: 1.08, clouds: 0.75, aniso: 8,  gi: 0.62, ao: 0.00, aa: 'off',      aaMode: 0, bloom: 0.00, texPoolMB: 32,  texRes: 256 },
     balanced:  { label: 'Balanced',  dpr: 1.25, resScale: 1.00, shadows: true,  shadowSize: 1024, shadowEvery: 6,  maxCrowd: 28, fogFar: 1020, exposure: 1.07, clouds: 0.85, aniso: 8,  gi: 0.80, ao: 0.18, aa: 'fxaa',     aaMode: 1, bloom: 0.00, texPoolMB: 64,  texRes: 256 },
     high:      { label: 'High',      dpr: 1.75, resScale: 1.00, shadows: true,  shadowSize: 2048, shadowEvery: 3,  maxCrowd: 36, fogFar: 1250, exposure: 1.08, clouds: 1.00, aniso: 16, gi: 0.95, ao: 0.42, aa: 'fxaa',     aaMode: 1, bloom: 0.12, texPoolMB: 128, texRes: 256 },
     ultra:     { label: 'Ultra',     dpr: 2.0,  resScale: 1.00, shadows: true,  shadowSize: 4096, shadowEvery: 2,  maxCrowd: 48, fogFar: 1650, exposure: 1.06, clouds: 1.00, aniso: 16, gi: 1.05, ao: 0.70, aa: 'taa_cas',  aaMode: 2, bloom: 0.20, texPoolMB: 256, texRes: 512 },
     cinematic: { label: 'Cinematic', dpr: 2.0,  resScale: 1.12, shadows: true,  shadowSize: 4096, shadowEvery: 1,  maxCrowd: 60, fogFar: 2100, exposure: 1.05, clouds: 1.00, aniso: 16, gi: 1.22, ao: 0.88, aa: 'ssaa_taa', aaMode: 3, bloom: 0.28, texPoolMB: 384, texRes: 512 }
   };
 
-  var quality = 'balanced';
+  var quality = 'low';
   var _gpuName = 'WebGL GPU';
-  var _autoBudgetMB = 512;
+  var _autoBudgetMB = 128;
   var _isSoftwareGPU = false;
-  var _isNoVram = false;
+  var _isNoVram = true;
   var canvas = document.getElementById('c');
   var shell = document.getElementById('shell');
 
@@ -6154,7 +6154,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
   var isWebGL2 = !!(R.capabilities && R.capabilities.isWebGL2);
   var hasDepthTex = isWebGL2 || !!R.extensions.get('WEBGL_depth_texture');
 
-  // Detect GPU renderer string heuristically for automatic VRAM budget & zero-VRAM CPU mode
+  // Detect GPU renderer string heuristically; default strictly to 128 MB max VRAM budget
   (function detectGPU() {
     try {
       var gl = R.getContext();
@@ -6166,16 +6166,15 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       if (/swiftshader|llvmpipe|software/.test(low)) {
         _isSoftwareGPU = true;
         _isNoVram = true;
-        _autoBudgetMB = 256;
+        _autoBudgetMB = 128;
         quality = 'low';
       } else if (/rtx|radeon rx|apple m[1-9]|quadro|arc a7/.test(low)) {
-        _autoBudgetMB = 1024;
-      } else if (/mali|adreno|powervr|intel|uhd|iris|hd graphics|vega/.test(low)) {
-        _isNoVram = true;
-        _autoBudgetMB = 320;
-        quality = 'low';
+        _isNoVram = false;
+        _autoBudgetMB = 128; // Respect user's 128 MB default cap; user can select 512M/1G/2G in Quality modal
       } else {
-        _autoBudgetMB = 512;
+        _isNoVram = true;
+        _autoBudgetMB = 128;
+        quality = 'low';
       }
     } catch (_) {}
   })();
@@ -6187,7 +6186,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
   R.shadowMap.enabled = QUALITY_PRESETS[quality].shadows;
   R.shadowMap.type = T.PCFSoftShadowMap;
   R.shadowMap.autoUpdate = false;
-  R.shadowMap.needsUpdate = true;
+  R.shadowMap.needsUpdate = false;
   var _shadowFrame = 0;
 
   var scene = new T.Scene();
@@ -6196,19 +6195,19 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
   scene.background = new T.Color(0xc4daf0);
   scene.fog = new T.Fog(0xc4daf0, 145, QUALITY_PRESETS[quality].fogFar);
 
-  // Automatic VRAM Budget Scaler state
+  // Automatic VRAM Budget Scaler state (capped at 128 MB by default for low-VRAM GPUs)
   var vramState = {
-    manualBudgetMB: 0, // 0 = auto
-    budgetMB: _autoBudgetMB,
+    manualBudgetMB: 128, // 0 = auto, 128 = strict 128 MB VRAM max
+    budgetMB: 128,
     usedMB: 0,
     texPoolMB: 0,
     shadowMB: 0,
     fboMB: 0,
     geomMB: 0,
     resScale: 1.0,
-    effShadowSize: 1024,
+    effShadowSize: 0,
     effTexRes: 256,
-    effPoolMB: 64,
+    effPoolMB: 32,
     scalerLevel: 0, // 0 = full preset, 1 = slight step-down, 2 = strong step-down, 3 = safe low
     scaledNote: '',
     lastCheck: 0,
