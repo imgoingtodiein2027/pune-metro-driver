@@ -701,9 +701,29 @@
       } else if (app.id === 'weather') {
         var isRain = game.S.weather === 'rain';
         var wc = el(body, 'div', 'pos-card'); wc.style.textAlign = 'center';
-        el(wc, 'div', '', isRain ? '🌧 24°C' : '☀ 31°C').style.fontSize = '28px';
-        el(wc, 'div', '', (isRain ? 'Pune Monsoon Showers' : 'Clear Deccan Sky') + ' · ' + (game.S.curZoneName || 'PCMC'));
-        el(body, 'button', 'pos-btn teal', isRain ? 'Clear Weather' : 'Start Monsoon Rain', function() { if (game.toggleWeather) game.toggleWeather(); render(); });
+        var lw = state.liveWeather;
+        if (lw && typeof lw.temp === 'number') {
+          el(wc, 'div', '', lw.temp.toFixed(1) + '°C').style.fontSize = '28px';
+          el(wc, 'div', '', 'LIVE Pune/PCMC · Wind ' + lw.wind + ' km/h (Open-Meteo)').style.fontSize = '10.5px';
+        } else {
+          el(wc, 'div', '', isRain ? '🌧 24°C' : '☀ 31°C').style.fontSize = '28px';
+          el(wc, 'div', '', (isRain ? 'Pune Monsoon Showers' : 'Clear Deccan Sky') + ' · ' + (game.S.curZoneName || 'PCMC'));
+        }
+        el(body, 'button', 'pos-btn green', '🌐 Fetch Live Pune Weather', function() {
+          if (!state.wifi || state.airplane) { showToast('Turn on Wi-Fi in Quick Settings first!'); return; }
+          showToast('Fetching live weather…');
+          fetch('https://api.open-meteo.com/v1/forecast?latitude=18.6298&longitude=73.7997&current_weather=true')
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+              if (d && d.current_weather) {
+                state.liveWeather = { temp: d.current_weather.temperature, wind: d.current_weather.windspeed };
+                showToast('Live PCMC: ' + d.current_weather.temperature + '°C');
+                render();
+              } else showToast('Live weather unavailable');
+            })
+            .catch(function() { showToast('Offline / network blocked'); });
+        });
+        el(body, 'button', 'pos-btn teal', isRain ? 'Clear Game Weather' : 'Start Monsoon Rain', function() { if (game.toggleWeather) game.toggleWeather(); render(); });
       } else if (app.id === 'clock') {
         var swEl = el(body, 'div', 'pos-card', simClock()); swEl.style.fontSize = '26px'; swEl.style.fontWeight = '800'; swEl.style.textAlign = 'center';
         var curMs = state.swAccum + (state.swRunning ? (performance.now() - state.swStart) : 0);
@@ -793,7 +813,50 @@
           state.aiChats[app.id] = hist; persist(); render();
         });
       } else if (app.id === 'search') {
-        var s2 = el(body, 'input', 'pos-input'); s2.placeholder = 'Search Pune + PCMC & tap Go…';
+        var s2 = el(body, 'input', 'pos-input'); s2.placeholder = 'Search the REAL web or Pune places…';
+        if (state.lastSearchQ) s2.value = state.lastSearchQ;
+        var sBtns = el(body, 'div'); sBtns.style.display = 'flex'; sBtns.style.gap = '4px'; sBtns.style.flexWrap = 'wrap';
+        el(sBtns, 'button', 'pos-btn teal', '🌐 Search Web', function() {
+          var q = s2.value.trim(); if (!q) return;
+          if (!state.wifi || state.airplane) { showToast('Turn on Wi-Fi first!'); return; }
+          state.lastSearchQ = q;
+          showToast('Searching live web…');
+          fetch('https://en.wikipedia.org/w/api.php?action=opensearch&limit=5&namespace=0&format=json&origin=*&search=' + encodeURIComponent(q))
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+              var titles = (data && data[1]) || [], urls = (data && data[3]) || [];
+              state.webResults = titles.map(function(t, i) { return { title: t, url: urls[i] || '' }; });
+              if (!state.webResults.length) showToast('No Wikipedia matches found');
+              render();
+            })
+            .catch(function() { showToast('Web search blocked/offline'); });
+        });
+        el(sBtns, 'button', 'pos-btn alt', 'Google ↗', function() {
+          var q = s2.value.trim() || 'Pune Metro';
+          window.open('https://www.google.com/search?q=' + encodeURIComponent(q), '_blank', 'noopener,noreferrer');
+        });
+        s2.onkeydown = function(e) {
+          if (e.key === 'Enter') {
+            var q = s2.value.trim(); if (!q) return;
+            state.lastSearchQ = q;
+            sBtns.firstChild.click();
+          }
+        };
+        if (Array.isArray(state.webResults) && state.webResults.length) {
+          el(body, 'div', '', 'Live Internet Results (Wikipedia)').style.fontSize = '10px';
+          state.webResults.forEach(function(wr) {
+            var wc2 = el(body, 'div', 'pos-card'); wc2.style.display = 'flex'; wc2.style.justifyContent = 'space-between'; wc2.style.alignItems = 'center';
+            el(wc2, 'span', '', wr.title).style.fontWeight = '700';
+            var wActs = el(wc2, 'div'); wActs.style.display = 'flex'; wActs.style.gap = '4px';
+            el(wActs, 'button', 'pos-btn teal', 'Open', function() {
+              state.browserUrl = wr.url;
+              launchApp('browser');
+            });
+            el(wActs, 'button', 'pos-btn alt', '↗', function() {
+              window.open(wr.url, '_blank', 'noopener,noreferrer');
+            });
+          });
+        }
         var rb = el(body, 'div'); rb.style.display = 'flex'; rb.style.flexDirection = 'column'; rb.style.gap = '4px';
         function runSearch() {
           rb.innerHTML = '';
@@ -813,7 +876,7 @@
             });
           }
           items.filter(function(x) { return !q || x.name.toLowerCase().indexOf(q) >= 0 || x.sub.toLowerCase().indexOf(q) >= 0; })
-            .slice(0, 8).forEach(function(it) {
+            .slice(0, 5).forEach(function(it) {
               var sc = el(rb, 'div', 'pos-card'); sc.style.display = 'flex'; sc.style.justifyContent = 'space-between'; sc.style.alignItems = 'center';
               var sd = el(sc, 'div'); el(sd, 'div', '', it.name).style.fontWeight = '700'; el(sd, 'div', '', it.sub).style.fontSize = '10px';
               el(sc, 'button', 'pos-btn teal', 'Go', function() {
@@ -824,26 +887,53 @@
         }
         s2.oninput = runSearch; runSearch();
       } else if (app.id === 'browser') {
-        var bUrl = state.browserUrl || 'pune://status';
-        var uInp = el(body, 'input', 'pos-input'); uInp.value = bUrl; uInp.placeholder = 'pune://status | metro | osm | weather';
+        var bUrl = state.browserUrl || 'https://en.m.wikipedia.org/wiki/Pune_Metro';
+        var uInp = el(body, 'input', 'pos-input'); uInp.value = bUrl; uInp.placeholder = 'Enter https:// website or pune://status';
+        function normUrl(raw) {
+          var s = String(raw || '').trim();
+          if (!s) return 'pune://status';
+          if (/^(https?:|pune:)\/\//i.test(s)) return s;
+          if (s.indexOf('.') >= 0 && s.indexOf(' ') < 0) return 'https://' + s;
+          return 'https://en.m.wikipedia.org/wiki/Special:Search?search=' + encodeURIComponent(s);
+        }
+        var bActs = el(body, 'div'); bActs.style.display = 'flex'; bActs.style.gap = '4px'; bActs.style.flexWrap = 'wrap';
+        el(bActs, 'button', 'pos-btn teal', 'Go', function() { state.browserUrl = normUrl(uInp.value); render(); });
+        el(bActs, 'button', 'pos-btn green', 'Open Tab ↗', function() {
+          var target = normUrl(uInp.value);
+          if (/^https?:\/\//i.test(target)) window.open(target, '_blank', 'noopener,noreferrer');
+          else showToast('Only https:// sites open externally');
+        });
+        uInp.onkeydown = function(e) { if (e.key === 'Enter') { state.browserUrl = normUrl(uInp.value); render(); } };
         var bRow = el(body, 'div'); bRow.style.display = 'flex'; bRow.style.gap = '4px'; bRow.style.flexWrap = 'wrap';
-        ['pune://status', 'pune://metro', 'pune://osm', 'pune://weather'].forEach(function(u) {
-          el(bRow, 'button', 'pos-btn ' + (bUrl === u ? 'teal' : 'alt'), u.replace('pune://', ''), function() {
-            state.browserUrl = u; render();
+        [
+          ['Wiki Pune', 'https://en.m.wikipedia.org/wiki/Pune_Metro'],
+          ['OSM', 'https://www.openstreetmap.org/export/embed.html?bbox=73.76%2C18.59%2C73.84%2C18.66&layer=mapnik'],
+          ['Google ↗', 'EXT:https://www.google.com'],
+          ['YouTube ↗', 'EXT:https://www.youtube.com'],
+          ['Status', 'pune://status']
+        ].forEach(function(bm) {
+          el(bRow, 'button', 'pos-btn ' + (bUrl === bm[1] ? 'teal' : 'alt'), bm[0], function() {
+            if (bm[1].indexOf('EXT:') === 0) window.open(bm[1].slice(4), '_blank', 'noopener,noreferrer');
+            else { state.browserUrl = bm[1]; render(); }
           });
         });
-        uInp.onkeydown = function(e) { if (e.key === 'Enter') { state.browserUrl = uInp.value.trim() || 'pune://status'; render(); } };
-        if (bUrl === 'pune://metro') {
+        if (/^https?:\/\//i.test(bUrl)) {
+          if (!state.wifi || state.airplane) {
+            el(body, 'div', 'pos-card', 'No internet — turn on Wi-Fi in Quick Settings.');
+          } else {
+            var ifr = document.createElement('iframe');
+            ifr.src = bUrl;
+            ifr.style.cssText = 'width:100%;height:265px;border:0;border-radius:10px;background:#fff';
+            ifr.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');
+            ifr.setAttribute('referrerpolicy', 'no-referrer');
+            body.appendChild(ifr);
+            el(body, 'div', '', 'Note: Sites like Google/YouTube/Instagram block iframe embedding — tap "Open Tab ↗" to view them directly.').style.fontSize = '9.5px';
+          }
+        } else if (bUrl === 'pune://metro') {
           var line = D && D.LINES && D.LINES[game.S.lineKey];
           el(body, 'div', 'pos-card', 'Line: ' + (line ? line.label : 'Purple') + ' · Speed: ' + Math.round(Math.abs(game.S.v || 0) * 3.6) + ' km/h');
           el(body, 'div', 'pos-card', 'Next Stop: ' + ((game.S.stations && game.S.stations[game.S.stationIdx]) ? game.S.stations[game.S.stationIdx].name : 'PCMC'));
           el(body, 'div', 'pos-card', 'Driver Rank: ' + (game.S.driverRank || 'Trainee') + ' (' + (game.S.driverXp || 0) + ' XP)');
-        } else if (bUrl === 'pune://osm') {
-          el(body, 'div', 'pos-card', 'Real OpenStreetMap Chunks: PCMC & Old Pune active (rooftops, tanks, plinths, window facades).');
-          el(body, 'div', 'pos-card', 'Attribution: © OpenStreetMap contributors (ODbL 1.0)');
-        } else if (bUrl === 'pune://weather') {
-          el(body, 'div', 'pos-card', 'Current Weather: ' + ((game.S.weather === 'rain') ? 'Monsoon Rain (24°C)' : 'Clear Deccan Sky (31°C)'));
-          el(body, 'button', 'pos-btn teal', 'Toggle Weather', function() { if (game.toggleWeather) game.toggleWeather(); render(); });
         } else {
           el(body, 'div', 'pos-card', 'pune://status — Purple, Aqua & Pink corridors active.');
           el(body, 'div', 'pos-card', 'District: ' + (game.S.curZoneName || 'PCMC') + ' · Party Mode: ' + ((game.S.partyMode || 'squad').toUpperCase()));
