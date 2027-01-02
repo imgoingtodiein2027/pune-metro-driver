@@ -324,6 +324,7 @@
         osmGroup.add(sub);
 
         var buckets = [[], [], [], []];
+        var parapets = [], tanks = [], plinths = [];
         var keptBldgs = 0;
         (json.buildings || []).forEach(function(b, idx) {
           var bw = Number(b.w) || 8, bd = Number(b.d) || 8, bh = Number(b.h) || 10;
@@ -334,11 +335,27 @@
           // Also keep Shaniwar Wada courtyard & front gate approach clear
           if (Math.abs(bx + 10) < 38 && Math.abs(bz - 480) < 62) return;
           buckets[idx % 4].push({ w: bw, h: bh, d: bd, x: bx, y: GY + bh * 0.5, z: bz });
+          // Grounded dark concrete plinth / contact skirt
+          plinths.push({ w: bw + 0.35, h: 0.45, d: bd + 0.35, x: bx, y: GY + 0.22, z: bz });
+          // Rooftop parapet trim cap
+          parapets.push({ w: bw + 0.22, h: 0.32, d: bd + 0.22, x: bx, y: GY + bh + 0.16, z: bz });
+          // Occasional authentic rooftop Sintex-style water tank (every 2nd building)
+          if (idx % 2 === 0 && bw >= 5 && bd >= 5) {
+            tanks.push({
+              w: 1.25, h: 1.45, d: 1.25,
+              x: bx + ((idx % 3) - 1) * (bw * 0.22),
+              y: GY + bh + 1.02,
+              z: bz + ((idx % 5 < 2 ? 1 : -1) * (bd * 0.2))
+            });
+          }
           keptBldgs++;
         });
         buckets.forEach(function(arr, bi) {
           if (arr.length) E.addBatched(sub, arr, osmPlasterMats[bi]);
         });
+        if (plinths.length) E.addBatched(sub, plinths, E.M(0x45494f));
+        if (parapets.length) E.addBatched(sub, parapets, E.M(0xa69c8b));
+        if (tanks.length) E.addBatched(sub, tanks, E.M(0x1f2630));
 
         var rItems = [];
         (json.roads || []).forEach(function(rd) {

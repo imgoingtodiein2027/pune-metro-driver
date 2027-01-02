@@ -1323,6 +1323,19 @@
       if (inviteParams.ws && uField) uField.value = inviteParams.ws;
     }
 
+    (function initQuickStart() {
+      var pill = document.getElementById('quickStartPill');
+      var btn = document.getElementById('quickStartDismiss');
+      if (!pill || !btn) return;
+      var seen = false;
+      try { seen = localStorage.getItem('pm_qs_seen') === '1'; } catch (_) {}
+      if (!seen) pill.style.display = 'inline-flex';
+      btn.onclick = function() {
+        pill.style.display = 'none';
+        try { localStorage.setItem('pm_qs_seen', '1'); } catch (_) {}
+      };
+    })();
+
     return {
       syncHUD: syncHUD,
       showEndOverlay: showEndOverlay,

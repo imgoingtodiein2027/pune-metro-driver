@@ -760,8 +760,20 @@
         var bonus = (S.firstTry && !S.overshotOnce && distAbs <= 2.5) ? 20 : (distAbs <= 6 ? 10 : 0);
         var pts = Math.round(base + bonus);
         S.score += pts;
+        var xp = 0, streak = 0;
+        try {
+          xp = (parseInt(localStorage.getItem('pm_driver_xp') || '0', 10) || 0) + pts;
+          streak = (distAbs <= 3.0) ? ((parseInt(localStorage.getItem('pm_driver_streak') || '0', 10) || 0) + 1) : 0;
+          localStorage.setItem('pm_driver_xp', String(xp));
+          localStorage.setItem('pm_driver_streak', String(streak));
+          S.driverXp = xp;
+          S.driverStreak = streak;
+        } catch (_) {}
+        var rank = xp >= 2000 ? 'Maha Metro Legend' : (xp >= 800 ? 'Express Captain' : (xp >= 250 ? 'Loco Pilot' : 'Trainee'));
+        S.driverRank = rank;
         S.perStation.push({ name: currentTarget().name, pts: pts, dist: distAbs.toFixed(1) });
-        setMsg('Stopped at ' + currentTarget().name + ' (' + distAbs.toFixed(1) + 'm off · +' + pts + ' pts)', 4.5);
+        var stInfo = streak >= 2 ? (' · 🔥 ' + streak + '× streak') : '';
+        setMsg('Stopped at ' + currentTarget().name + ' (' + distAbs.toFixed(1) + 'm off · +' + pts + ' XP' + stInfo + ' · ' + rank + ')', 4.8);
       } else if (S.zone === 'platform' || S.zone === 'train') {
         setMsg('Doors open at ' + currentTarget().name, 4.0);
       }

@@ -114,6 +114,10 @@ HTML_TEMPLATE = f"""<!doctype html>
         <!-- Middle Toast & Approach Stop Guide -->
         <div class="hud-mid">
           <div class="msg" id="msg"></div>
+          <div id="quickStartPill" style="display:none;margin-top:6px;padding:7px 12px;border-radius:999px;background:rgba(12,15,24,.78);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(8px);color:#eef2f7;font-size:11.5px;align-items:center;gap:10px;pointer-events:auto;max-width:92vw">
+            <span><b>Quick Start:</b> Drive &amp; stop at next station · Press <b>[E]</b> at Lift for Street · <b>[V]</b> Vehicle · <b>[P]</b> PuneOS</span>
+            <button id="quickStartDismiss" type="button" style="background:rgba(255,255,255,.12);border:0;color:#fff;border-radius:999px;padding:2px 8px;cursor:pointer;font-size:11px">Got it</button>
+          </div>
           <div class="stop-guide" id="stopGuide" hidden>
             <div class="stop-guide-head">
               <span>PLATFORM STOP TARGET</span>
