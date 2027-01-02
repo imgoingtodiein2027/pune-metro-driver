@@ -300,6 +300,27 @@
 
     function renderAppBody(app, body) {
       if (app.id === 'maps') {
+        var mTabs = el(body, 'div'); mTabs.style.display = 'flex'; mTabs.style.gap = '4px'; mTabs.style.flexWrap = 'wrap';
+        var mapMode = state.mapMode || 'game';
+        el(mTabs, 'button', 'pos-btn ' + (mapMode === 'game' ? 'teal' : 'alt'), 'Game GPS', function() { state.mapMode = 'game'; render(); });
+        el(mTabs, 'button', 'pos-btn ' + (mapMode === 'osm' ? 'teal' : 'alt'), '🌐 Live OSM', function() { state.mapMode = 'osm'; render(); });
+        el(mTabs, 'button', 'pos-btn alt', 'Google Maps ↗', function() {
+          window.open('https://www.google.com/maps/search/?api=1&query=PCMC+Metro+Station+Pune', '_blank', 'noopener,noreferrer');
+        });
+        if (mapMode === 'osm') {
+          if (!state.wifi || state.airplane) {
+            el(body, 'div', 'pos-card', 'Turn on Wi-Fi in Quick Settings to load live OpenStreetMap.');
+          } else {
+            var mIfr = document.createElement('iframe');
+            mIfr.src = 'https://www.openstreetmap.org/export/embed.html?bbox=73.74%2C18.51%2C73.88%2C18.67&layer=mapnik';
+            mIfr.style.cssText = 'width:100%;height:260px;border:0;border-radius:10px;background:#e5e7eb';
+            mIfr.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');
+            mIfr.setAttribute('referrerpolicy', 'no-referrer');
+            body.appendChild(mIfr);
+            el(body, 'div', '', 'Live real-world map: Pimpri-Chinchwad & Pune (© OpenStreetMap contributors)').style.fontSize = '9.5px';
+          }
+          return;
+        }
         var sInp = el(body, 'input', 'pos-input'); sInp.placeholder = 'Search Pune zones, landmarks, stations…';
         var mc = el(body, 'canvas'); mc.width = 276; mc.height = 175;
         mc.style.width = '100%'; mc.style.borderRadius = '10px'; mc.style.background = '#0a1420';
@@ -573,6 +594,44 @@
         el(row, 'button', 'pos-btn alt', music.output === 'Speaker' ? 'BT Earbuds' : 'Speaker', function() { music.output = music.output === 'Speaker' ? 'BT Earbuds' : 'Speaker'; render(); });
         var vr = el(body, 'input'); vr.type = 'range'; vr.min = 0; vr.max = 100; vr.value = Math.round(music.volume * 100);
         vr.oninput = function() { music.volume = Number(vr.value) / 100; };
+        // Third-party Streaming (Spotify Embed + Song Search on Spotify / YouTube Music)
+        el(body, 'div', '', 'Stream Any Song (Spotify / YouTube Music)').style.fontSize = '10.5px';
+        var spInp = el(body, 'input', 'pos-input'); spInp.placeholder = 'Song name OR Spotify link (open.spotify.com/…)';
+        if (state.spotifyQuery) spInp.value = state.spotifyQuery;
+        function toSpotifyEmbed(raw) {
+          var s = String(raw || '').trim();
+          var m = s.match(/open\.spotify\.com\/(track|album|playlist|episode)\/([A-Za-z0-9]+)/i);
+          if (m) return 'https://open.spotify.com/embed/' + m[1].toLowerCase() + '/' + m[2];
+          var m2 = s.match(/^spotify:(track|album|playlist|episode):([A-Za-z0-9]+)$/i);
+          if (m2) return 'https://open.spotify.com/embed/' + m2[1].toLowerCase() + '/' + m2[2];
+          return '';
+        }
+        var spRow = el(body, 'div'); spRow.style.display = 'flex'; spRow.style.gap = '4px'; spRow.style.flexWrap = 'wrap';
+        el(spRow, 'button', 'pos-btn green', 'Embed Link', function() {
+          var q = spInp.value.trim();
+          var emb = toSpotifyEmbed(q);
+          if (emb) { state.spotifyEmbed = emb; state.spotifyQuery = q; render(); }
+          else {
+            window.open('https://open.spotify.com/search/' + encodeURIComponent(q || 'Pune Lo-Fi'), '_blank', 'noopener,noreferrer');
+          }
+        });
+        el(spRow, 'button', 'pos-btn alt', 'Spotify ↗', function() {
+          var q = spInp.value.trim();
+          window.open(q ? ('https://open.spotify.com/search/' + encodeURIComponent(q)) : 'https://open.spotify.com', '_blank', 'noopener,noreferrer');
+        });
+        el(spRow, 'button', 'pos-btn alt', 'YT Music ↗', function() {
+          var q = spInp.value.trim();
+          window.open(q ? ('https://music.youtube.com/search?q=' + encodeURIComponent(q)) : 'https://music.youtube.com', '_blank', 'noopener,noreferrer');
+        });
+        if (state.spotifyEmbed) {
+          var spIfr = document.createElement('iframe');
+          spIfr.src = state.spotifyEmbed;
+          spIfr.style.cssText = 'width:100%;height:152px;border:0;border-radius:10px;margin-top:4px;background:#121212';
+          spIfr.setAttribute('allow', 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture');
+          spIfr.setAttribute('loading', 'lazy');
+          body.appendChild(spIfr);
+          el(body, 'button', 'pos-btn alt', 'Close Spotify Player', function() { state.spotifyEmbed = ''; render(); });
+        }
       } else if (app.id === 'instalife') {
         var stStrip = el(body, 'div', 'pos-stories');
         [['You','🧑'],['Aarav','🧑‍💻'],['Priya','👩'],['KP','🍸'],['PCMC','🚇']].forEach(function(s) {
@@ -607,6 +666,36 @@
           });
         });
       } else if (app.id === 'tubeplay') {
+        var ytInp = el(body, 'input', 'pos-input'); ytInp.placeholder = 'Paste YouTube link / ID or search…';
+        if (state.ytQuery) ytInp.value = state.ytQuery;
+        function extractYtId(raw) {
+          var s = String(raw || '').trim();
+          if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+          var m = s.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([A-Za-z0-9_-]{11})/);
+          return m ? m[1] : '';
+        }
+        var ytBtns = el(body, 'div'); ytBtns.style.display = 'flex'; ytBtns.style.gap = '4px'; ytBtns.style.flexWrap = 'wrap';
+        el(ytBtns, 'button', 'pos-btn red', '▶ Watch YT', function() {
+          var q = ytInp.value.trim();
+          var id = extractYtId(q);
+          if (id) { state.ytId = id; state.ytQuery = q; render(); }
+          else {
+            window.open('https://www.youtube.com/results?search_query=' + encodeURIComponent(q || 'Pune Metro'), '_blank', 'noopener,noreferrer');
+          }
+        });
+        el(ytBtns, 'button', 'pos-btn alt', 'YouTube ↗', function() {
+          var q = ytInp.value.trim();
+          window.open(q ? ('https://www.youtube.com/results?search_query=' + encodeURIComponent(q)) : 'https://www.youtube.com', '_blank', 'noopener,noreferrer');
+        });
+        if (state.ytId) {
+          var ytIfr = document.createElement('iframe');
+          ytIfr.src = 'https://www.youtube-nocookie.com/embed/' + state.ytId + '?rel=0';
+          ytIfr.style.cssText = 'width:100%;height:175px;border:0;border-radius:10px;background:#000';
+          ytIfr.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture');
+          ytIfr.setAttribute('allowfullscreen', 'true');
+          body.appendChild(ytIfr);
+          el(body, 'button', 'pos-btn alt', 'Close YouTube Player', function() { state.ytId = ''; render(); });
+        }
         var tTabs = el(body, 'div'); tTabs.style.display = 'flex'; tTabs.style.gap = '6px';
         el(tTabs, 'button', 'pos-btn ' + (state.tubeTab === 'feed' ? 'teal' : 'alt'), 'Videos', function() { state.tubeTab = 'feed'; render(); });
         el(tTabs, 'button', 'pos-btn ' + (state.tubeTab === 'shorts' ? 'teal' : 'alt'), 'Shorts', function() { state.tubeTab = 'shorts'; render(); });
@@ -887,6 +976,7 @@
         }
         s2.oninput = runSearch; runSearch();
       } else if (app.id === 'browser') {
+        if (!Array.isArray(state.browserHist)) state.browserHist = [];
         var bUrl = state.browserUrl || 'https://en.m.wikipedia.org/wiki/Pune_Metro';
         var uInp = el(body, 'input', 'pos-input'); uInp.value = bUrl; uInp.placeholder = 'Enter https:// website or pune://status';
         function normUrl(raw) {
@@ -896,25 +986,36 @@
           if (s.indexOf('.') >= 0 && s.indexOf(' ') < 0) return 'https://' + s;
           return 'https://en.m.wikipedia.org/wiki/Special:Search?search=' + encodeURIComponent(s);
         }
+        function navBrowser(nextUrl) {
+          if (bUrl && nextUrl !== bUrl) state.browserHist.push(bUrl);
+          if (state.browserHist.length > 20) state.browserHist.shift();
+          state.browserUrl = nextUrl;
+          render();
+        }
         var bActs = el(body, 'div'); bActs.style.display = 'flex'; bActs.style.gap = '4px'; bActs.style.flexWrap = 'wrap';
-        el(bActs, 'button', 'pos-btn teal', 'Go', function() { state.browserUrl = normUrl(uInp.value); render(); });
+        el(bActs, 'button', 'pos-btn alt', '◀ Back', function() {
+          if (state.browserHist.length) { state.browserUrl = state.browserHist.pop(); render(); }
+          else showToast('No previous page');
+        });
+        el(bActs, 'button', 'pos-btn teal', 'Go', function() { navBrowser(normUrl(uInp.value)); });
         el(bActs, 'button', 'pos-btn green', 'Open Tab ↗', function() {
           var target = normUrl(uInp.value);
           if (/^https?:\/\//i.test(target)) window.open(target, '_blank', 'noopener,noreferrer');
           else showToast('Only https:// sites open externally');
         });
-        uInp.onkeydown = function(e) { if (e.key === 'Enter') { state.browserUrl = normUrl(uInp.value); render(); } };
+        uInp.onkeydown = function(e) { if (e.key === 'Enter') navBrowser(normUrl(uInp.value)); };
         var bRow = el(body, 'div'); bRow.style.display = 'flex'; bRow.style.gap = '4px'; bRow.style.flexWrap = 'wrap';
         [
           ['Wiki Pune', 'https://en.m.wikipedia.org/wiki/Pune_Metro'],
           ['OSM', 'https://www.openstreetmap.org/export/embed.html?bbox=73.76%2C18.59%2C73.84%2C18.66&layer=mapnik'],
           ['Google ↗', 'EXT:https://www.google.com'],
           ['YouTube ↗', 'EXT:https://www.youtube.com'],
+          ['Spotify ↗', 'EXT:https://open.spotify.com'],
           ['Status', 'pune://status']
         ].forEach(function(bm) {
           el(bRow, 'button', 'pos-btn ' + (bUrl === bm[1] ? 'teal' : 'alt'), bm[0], function() {
             if (bm[1].indexOf('EXT:') === 0) window.open(bm[1].slice(4), '_blank', 'noopener,noreferrer');
-            else { state.browserUrl = bm[1]; render(); }
+            else navBrowser(bm[1]);
           });
         });
         if (/^https?:\/\//i.test(bUrl)) {
