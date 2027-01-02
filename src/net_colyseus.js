@@ -282,12 +282,23 @@
       });
     }
 
+    function buildRoomWsUrl(seat) {
+      if (!seat || typeof seat !== 'object') return '';
+      var rid = seat.roomId || (seat.room && seat.room.roomId) || '';
+      var sid = seat.sessionId || '';
+      var pid = (seat.room && seat.room.processId) || seat.processId || '';
+      if (!rid || !sid) return '';
+      var base = (state.baseUrl || DEFAULT_BASE_URL).replace(/^http/i, 'ws').replace(/\/+$/, '');
+      return base + (pid ? ('/' + encodeURIComponent(pid)) : '') + '/' + encodeURIComponent(rid) + '?sessionId=' + encodeURIComponent(sid);
+    }
+
     return {
       state: state,
       authLogin: authLogin,
       fetchCityWorld: fetchCityWorld,
       fetchServerStatus: fetchServerStatus,
       reserveColyseusSeat: reserveColyseusSeat,
+      buildRoomWsUrl: buildRoomWsUrl,
       requestHandoff: requestHandoff,
       commitHandoff: commitHandoff
     };

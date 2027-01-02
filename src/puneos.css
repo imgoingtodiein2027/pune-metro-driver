@@ -1005,9 +1005,20 @@
   .pos-shell {
     --pos-tx: 50%;
     right: 50%;
-    bottom: max(108px, calc(102px + env(safe-area-inset-bottom, 0px)));
-    width: min(312px, calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+    bottom: max(76px, calc(68px + env(safe-area-inset-bottom, 0px)));
+    width: min(316px, calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+    max-height: calc(100dvh - 96px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     transform-origin: bottom center;
+  }
+}
+
+/* Compact phone framing on short landscape phones */
+@media (max-height: 520px) and (orientation: landscape) {
+  .pos-shell {
+    bottom: max(12px, env(safe-area-inset-bottom, 12px));
+    right: max(12px, env(safe-area-inset-right, 12px));
+    height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    max-height: 460px;
   }
 }
 

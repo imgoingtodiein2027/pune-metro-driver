@@ -796,6 +796,20 @@
         rebuildRailDots();
       }
 
+      // Driver XP / Rank badge (cached to avoid per-frame DOM writes)
+      var xpVal = Number.isFinite(S.driverXp) ? S.driverXp : 0;
+      if (!xpVal && !cache.xpLoaded) {
+        cache.xpLoaded = true;
+        try { xpVal = parseInt(localStorage.getItem('pm_driver_xp') || '0', 10) || 0; S.driverXp = xpVal; } catch (_) {}
+      }
+      var rName = xpVal >= 2000 ? 'Legend' : (xpVal >= 800 ? 'Captain' : (xpVal >= 250 ? 'Loco Pilot' : 'Trainee'));
+      var rKey = xpVal + '|' + rName;
+      if (cache.rankKey !== rKey) {
+        cache.rankKey = rKey;
+        var rEl = document.getElementById('driverRankBadge');
+        if (rEl) rEl.textContent = xpVal + ' XP · ' + rName;
+      }
+
       // Next stop / active street vehicle status
       var nextLbl = driving ? 'Vehicle' : 'Next Stop';
       if (nextStopLabelEl && cache.nextLbl !== nextLbl) {

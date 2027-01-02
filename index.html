@@ -2483,9 +2483,20 @@ canvas#c {
   .pos-shell {
     --pos-tx: 50%;
     right: 50%;
-    bottom: max(108px, calc(102px + env(safe-area-inset-bottom, 0px)));
-    width: min(312px, calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+    bottom: max(76px, calc(68px + env(safe-area-inset-bottom, 0px)));
+    width: min(316px, calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+    max-height: calc(100dvh - 96px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     transform-origin: bottom center;
+  }
+}
+
+/* Compact phone framing on short landscape phones */
+@media (max-height: 520px) and (orientation: landscape) {
+  .pos-shell {
+    bottom: max(12px, env(safe-area-inset-bottom, 12px));
+    right: max(12px, env(safe-area-inset-right, 12px));
+    height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    max-height: 460px;
   }
 }
 
@@ -2958,6 +2969,7 @@ canvas#c {
             <button class="hud-btn" id="btnStats" type="button">Stats</button>
             <button class="hud-btn" id="btnSettings" type="button">Quality</button>
             <button class="hud-btn" id="btnMenu" type="button">Lines</button>
+            <span class="hud-btn" id="driverRankBadge" style="pointer-events:none;background:rgba(138,63,174,.28);border-color:rgba(168,85,247,.5);font-size:10.5px">0 XP · Trainee</span>
           </div>
         </div>
 
@@ -4266,11 +4278,21 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     AU.ready = true;
   }
 
-  function unlockAudio() { ac(); auInit(); }
-  document.addEventListener('pointerdown', unlockAudio, { passive: true });
-  document.addEventListener('touchend', unlockAudio, { passive: true });
-  document.addEventListener('click', unlockAudio, { passive: true });
-  document.addEventListener('keydown', unlockAudio, { passive: true });
+  function unlockAudio() {
+    ac(); auInit();
+    if (AU.ready && typeof document !== 'undefined') {
+      document.removeEventListener('pointerdown', unlockAudio);
+      document.removeEventListener('touchend', unlockAudio);
+      document.removeEventListener('click', unlockAudio);
+      document.removeEventListener('keydown', unlockAudio);
+    }
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('pointerdown', unlockAudio, { passive: true });
+    document.addEventListener('touchend', unlockAudio, { passive: true });
+    document.addEventListener('click', unlockAudio, { passive: true });
+    document.addEventListener('keydown', unlockAudio, { passive: true });
+  }
 
   function auSet(nd, v, t) {
     if (!AU.ready || !nd) return;
@@ -4345,14 +4367,16 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
   function auBurst(fq, q, vol, dur, shape) {
     var c = ANN.ctx, nb = noiseBuf();
     if (!c || !nb || !AU.ready) return null;
+    var safeDur = Math.max(0.03, Number(dur) || 0.08);
+    var safeVol = Math.max(0.0005, Math.min(1, Number(vol) || 0.1));
     var s = c.createBufferSource(); s.buffer = nb;
     var f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = fq; f.Q.value = q;
     var g = c.createGain(), t = c.currentTime;
     g.gain.setValueAtTime(.0001, t);
-    g.gain.linearRampToValueAtTime(vol, t + (shape === 'rise' ? dur * .35 : dur * .15));
-    g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    g.gain.linearRampToValueAtTime(safeVol, t + (shape === 'rise' ? safeDur * .35 : safeDur * .15));
+    g.gain.exponentialRampToValueAtTime(.0001, t + safeDur);
     s.connect(f); f.connect(g); g.connect(AU.sfxGain);
-    s.start(t); s.stop(t + dur + .05);
+    s.start(t); s.stop(t + safeDur + .05);
     return { f: f, c: c };
   }
 
@@ -23430,12 +23454,23 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       });
     }
 
+    function buildRoomWsUrl(seat) {
+      if (!seat || typeof seat !== 'object') return '';
+      var rid = seat.roomId || (seat.room && seat.room.roomId) || '';
+      var sid = seat.sessionId || '';
+      var pid = (seat.room && seat.room.processId) || seat.processId || '';
+      if (!rid || !sid) return '';
+      var base = (state.baseUrl || DEFAULT_BASE_URL).replace(/^http/i, 'ws').replace(/\/+$/, '');
+      return base + (pid ? ('/' + encodeURIComponent(pid)) : '') + '/' + encodeURIComponent(rid) + '?sessionId=' + encodeURIComponent(sid);
+    }
+
     return {
       state: state,
       authLogin: authLogin,
       fetchCityWorld: fetchCityWorld,
       fetchServerStatus: fetchServerStatus,
       reserveColyseusSeat: reserveColyseusSeat,
+      buildRoomWsUrl: buildRoomWsUrl,
       requestHandoff: requestHandoff,
       commitHandoff: commitHandoff
     };
@@ -27945,6 +27980,20 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         lineDot.style.background = line.edge;
         lineLabelEl.textContent = line.label;
         rebuildRailDots();
+      }
+
+      // Driver XP / Rank badge (cached to avoid per-frame DOM writes)
+      var xpVal = Number.isFinite(S.driverXp) ? S.driverXp : 0;
+      if (!xpVal && !cache.xpLoaded) {
+        cache.xpLoaded = true;
+        try { xpVal = parseInt(localStorage.getItem('pm_driver_xp') || '0', 10) || 0; S.driverXp = xpVal; } catch (_) {}
+      }
+      var rName = xpVal >= 2000 ? 'Legend' : (xpVal >= 800 ? 'Captain' : (xpVal >= 250 ? 'Loco Pilot' : 'Trainee'));
+      var rKey = xpVal + '|' + rName;
+      if (cache.rankKey !== rKey) {
+        cache.rankKey = rKey;
+        var rEl = document.getElementById('driverRankBadge');
+        if (rEl) rEl.textContent = xpVal + ' XP · ' + rName;
       }
 
       // Next stop / active street vehicle status

@@ -105,11 +105,21 @@
     AU.ready = true;
   }
 
-  function unlockAudio() { ac(); auInit(); }
-  document.addEventListener('pointerdown', unlockAudio, { passive: true });
-  document.addEventListener('touchend', unlockAudio, { passive: true });
-  document.addEventListener('click', unlockAudio, { passive: true });
-  document.addEventListener('keydown', unlockAudio, { passive: true });
+  function unlockAudio() {
+    ac(); auInit();
+    if (AU.ready && typeof document !== 'undefined') {
+      document.removeEventListener('pointerdown', unlockAudio);
+      document.removeEventListener('touchend', unlockAudio);
+      document.removeEventListener('click', unlockAudio);
+      document.removeEventListener('keydown', unlockAudio);
+    }
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('pointerdown', unlockAudio, { passive: true });
+    document.addEventListener('touchend', unlockAudio, { passive: true });
+    document.addEventListener('click', unlockAudio, { passive: true });
+    document.addEventListener('keydown', unlockAudio, { passive: true });
+  }
 
   function auSet(nd, v, t) {
     if (!AU.ready || !nd) return;
@@ -184,14 +194,16 @@
   function auBurst(fq, q, vol, dur, shape) {
     var c = ANN.ctx, nb = noiseBuf();
     if (!c || !nb || !AU.ready) return null;
+    var safeDur = Math.max(0.03, Number(dur) || 0.08);
+    var safeVol = Math.max(0.0005, Math.min(1, Number(vol) || 0.1));
     var s = c.createBufferSource(); s.buffer = nb;
     var f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = fq; f.Q.value = q;
     var g = c.createGain(), t = c.currentTime;
     g.gain.setValueAtTime(.0001, t);
-    g.gain.linearRampToValueAtTime(vol, t + (shape === 'rise' ? dur * .35 : dur * .15));
-    g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    g.gain.linearRampToValueAtTime(safeVol, t + (shape === 'rise' ? safeDur * .35 : safeDur * .15));
+    g.gain.exponentialRampToValueAtTime(.0001, t + safeDur);
     s.connect(f); f.connect(g); g.connect(AU.sfxGain);
-    s.start(t); s.stop(t + dur + .05);
+    s.start(t); s.stop(t + safeDur + .05);
     return { f: f, c: c };
   }
 

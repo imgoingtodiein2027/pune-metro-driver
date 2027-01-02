@@ -108,6 +108,7 @@ HTML_TEMPLATE = f"""<!doctype html>
             <button class="hud-btn" id="btnStats" type="button">Stats</button>
             <button class="hud-btn" id="btnSettings" type="button">Quality</button>
             <button class="hud-btn" id="btnMenu" type="button">Lines</button>
+            <span class="hud-btn" id="driverRankBadge" style="pointer-events:none;background:rgba(138,63,174,.28);border-color:rgba(168,85,247,.5);font-size:10.5px">0 XP · Trainee</span>
           </div>
         </div>
 
