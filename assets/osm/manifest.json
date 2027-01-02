@@ -3,7 +3,10 @@
   "chunks": [
     "pcmc",
     "shivajinagar",
-    "old_pune"
+    "old_pune",
+    "koregaon_park",
+    "hadapsar",
+    "swargate"
   ],
-  "note": "Full uncapped real OSM chunks: PCMC (2,679 bldgs), Shivajinagar/FC Rd/JM Rd (2,463 bldgs), Old Pune (5,372 bldgs). Total: 10,514 real buildings, 2,130 roads, 63 bus shelters, 596 POIs."
+  "note": "6 real uncapped OSM chunks: PCMC (2,679), Shivajinagar (2,463), Old Pune (5,372), Koregaon Park (1,280), Hadapsar (2,188), Swargate (2,650). Total: 16,632 real buildings, 3,858 roads, 80 bus shelters, 895 POIs."
 }
