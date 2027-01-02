@@ -406,6 +406,54 @@
       headwayMin: 14,
       connectsMetro: ['wakad_chowk', 'balewadi_high_street', 'aundh'],
       points: [[-102, -185], [-340, -120], [-512, 92], [-326, 250], [-340, 280], [-222, 308]]
+    },
+    {
+      id: 'pmpml_real_4',
+      code: '4',
+      name: 'Swargate ⇄ Shivaji Nagar (via Tilak Rd)',
+      kind: 'city',
+      color: '#2563eb',
+      hours: '05:40–22:45',
+      headwayMin: 10,
+      road: 'Tilak Rd / FC-JM Rd',
+      connectsMetro: ['swargate', 'mandai', 'shivajinagar'],
+      points: [[108, 735], [112, 545], [40, 390]]
+    },
+    {
+      id: 'pmpml_real_42',
+      code: '42',
+      name: 'Katraj ⇄ Nigdi (via Old Mumbai-Pune Hwy)',
+      kind: 'brt',
+      color: '#0284c7',
+      hours: '05:05–22:45',
+      headwayMin: 12,
+      road: 'Satara Rd / Old Mumbai-Pune Hwy',
+      connectsMetro: ['swargate', 'shivajinagar', 'pcmc'],
+      points: [[92, 990], [108, 735], [40, 390], [0, 26], [-195, -260]]
+    },
+    {
+      id: 'pmpml_real_149',
+      code: '149',
+      name: 'Hadapsar Gadital ⇄ Bhakti Shakti (Nigdi)',
+      kind: 'brt',
+      color: '#16a34a',
+      hours: '04:30–00:00',
+      headwayMin: 12,
+      road: 'Solapur Hwy / Old Mumbai-Pune Hwy',
+      connectsMetro: ['pune_railway_station', 'pcmc'],
+      points: [[720, 590], [258, 432], [0, 26], [-195, -260]]
+    },
+    {
+      id: 'pmpml_real_208',
+      code: '208',
+      name: 'Hadapsar Gadital ⇄ Hinjawadi Maan Phase 3 (E-Bus)',
+      kind: 'ebus',
+      color: '#059669',
+      hours: '05:45–22:00',
+      headwayMin: 18,
+      road: 'Magarpatta Rd / Shivajinagar / Baner Rd',
+      connectsMetro: ['shivajinagar', 'pune_university', 'wakad_chowk', 'hinjawadi_phase_1'],
+      points: [[720, 590], [332, 405], [40, 390], [-102, 344], [-340, 280], [-512, 92], [-676, -8], [-960, -85]]
     }
   ];
 

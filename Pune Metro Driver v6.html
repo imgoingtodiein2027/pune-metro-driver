@@ -16906,14 +16906,15 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       });
     }
 
-    // 1. Moving PMPML City Buses along Major Arterial Corridors (~5 mph = 2.0-2.5 m/s, correct lane directions!)
+    // 1. Moving PMPML City Buses along Real Arterial Corridors (~5 mph = 2.0-2.5 m/s, correct lane directions!)
+    // Real schedules researched from PMPML / Moovit / Rome2Rio / Rainbow BRTS public data
     var busRoutes = [
-      { x1: -7.6, z1: -420, x2: -7.6, z2: 400, spd: 2.2, body: 0x165a9c, acc: 0xf27d1c }, // Southbound (+Z) in lanesW (Blue/Orange)
-      { x1: 9.7,  z1: 380,  x2: 9.7,  z2: -380,spd: 2.1, body: 0x15803d, acc: 0x86efac }, // Northbound (-Z) in lanesE (Green E-Bus)
-      { x1: -240, z1: -340, x2: 340,  z2: -340,spd: 2.4, body: 0x165a9c, acc: 0xf27d1c }, // Spine Road BRT
-      { x1: 240,  z1: 375,  x2: 880,  z2: 270, spd: 2.5, body: 0x15803d, acc: 0x86efac }, // Nagar / Airport Rd
-      { x1: -720, z1: 580,  x2: 60,   z2: 580, spd: 2.2, body: 0x165a9c, acc: 0xf27d1c }, // Karve / Paud Rd
-      { x1: -40,  z1: 400,  x2: 120,  z2: 510, spd: 2.0, body: 0x15803d, acc: 0x86efac }  // FC / JM Rd Loop
+      { routeNo: '42',  name: 'Nigdi → Katraj',               road: 'Old Mumbai-Pune Hwy (SB)', hours: '05:05–22:45', freq: '10–15 min', x1: -7.6, z1: -420, x2: -7.6, z2: 400, spd: 2.2, body: 0x165a9c, acc: 0xf27d1c }, // Southbound (+Z) in lanesW
+      { routeNo: '149', name: 'Hadapsar → Bhakti Shakti',     road: 'Old Mumbai-Pune Hwy (NB)', hours: '04:30–00:00', freq: '10–15 min', x1: 9.7,  z1: 380,  x2: 9.7,  z2: -380,spd: 2.1, body: 0x15803d, acc: 0x86efac }, // Northbound (-Z) Green E-Bus
+      { routeNo: '100', name: 'Spine Rd BRT ↔ PCMC',          road: 'PCMC Rainbow BRT Spine Rd',hours: '05:30–22:30', freq: '12–15 min', x1: -240, z1: -340, x2: 340,  z2: -340,spd: 2.4, body: 0x165a9c, acc: 0xf27d1c }, // Spine Road BRT
+      { routeNo: '208', name: 'Hadapsar ↔ Hinjawadi Ph 3',    road: 'Nagar / Univ / Baner Rd',  hours: '05:45–22:00', freq: '15–22 min', x1: 240,  z1: 375,  x2: 880,  z2: 270, spd: 2.5, body: 0x15803d, acc: 0x86efac }, // Cross-city E-Bus
+      { routeNo: '4',   name: 'Swargate ↔ Shivaji Nagar',     road: 'Karve / Tilak Rd',         hours: '05:40–22:45', freq: '10 min',    x1: -720, z1: 580,  x2: 60,   z2: 580, spd: 2.2, body: 0x165a9c, acc: 0xf27d1c }, // Tilak/Karve corridor
+      { routeNo: '2',   name: 'Swargate ↔ Shivaji Nagar',     road: 'FC / JM Rd via Mandai',    hours: '05:00–21:40', freq: '10–20 min', x1: -40,  z1: 400,  x2: 120,  z2: 510, spd: 2.0, body: 0x15803d, acc: 0x86efac }  // Mandai / FC-JM Loop
     ];
     var buses = busRoutes.map(function(rt, i) {
       var m = makeBusMesh(rt.body, rt.acc);
@@ -20823,6 +20824,54 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       headwayMin: 14,
       connectsMetro: ['wakad_chowk', 'balewadi_high_street', 'aundh'],
       points: [[-102, -185], [-340, -120], [-512, 92], [-326, 250], [-340, 280], [-222, 308]]
+    },
+    {
+      id: 'pmpml_real_4',
+      code: '4',
+      name: 'Swargate ⇄ Shivaji Nagar (via Tilak Rd)',
+      kind: 'city',
+      color: '#2563eb',
+      hours: '05:40–22:45',
+      headwayMin: 10,
+      road: 'Tilak Rd / FC-JM Rd',
+      connectsMetro: ['swargate', 'mandai', 'shivajinagar'],
+      points: [[108, 735], [112, 545], [40, 390]]
+    },
+    {
+      id: 'pmpml_real_42',
+      code: '42',
+      name: 'Katraj ⇄ Nigdi (via Old Mumbai-Pune Hwy)',
+      kind: 'brt',
+      color: '#0284c7',
+      hours: '05:05–22:45',
+      headwayMin: 12,
+      road: 'Satara Rd / Old Mumbai-Pune Hwy',
+      connectsMetro: ['swargate', 'shivajinagar', 'pcmc'],
+      points: [[92, 990], [108, 735], [40, 390], [0, 26], [-195, -260]]
+    },
+    {
+      id: 'pmpml_real_149',
+      code: '149',
+      name: 'Hadapsar Gadital ⇄ Bhakti Shakti (Nigdi)',
+      kind: 'brt',
+      color: '#16a34a',
+      hours: '04:30–00:00',
+      headwayMin: 12,
+      road: 'Solapur Hwy / Old Mumbai-Pune Hwy',
+      connectsMetro: ['pune_railway_station', 'pcmc'],
+      points: [[720, 590], [258, 432], [0, 26], [-195, -260]]
+    },
+    {
+      id: 'pmpml_real_208',
+      code: '208',
+      name: 'Hadapsar Gadital ⇄ Hinjawadi Maan Phase 3 (E-Bus)',
+      kind: 'ebus',
+      color: '#059669',
+      hours: '05:45–22:00',
+      headwayMin: 18,
+      road: 'Magarpatta Rd / Shivajinagar / Baner Rd',
+      connectsMetro: ['shivajinagar', 'pune_university', 'wakad_chowk', 'hinjawadi_phase_1'],
+      points: [[720, 590], [332, 405], [40, 390], [-102, 344], [-340, 280], [-512, 92], [-676, -8], [-960, -85]]
     }
   ];
 
