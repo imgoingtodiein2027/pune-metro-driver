@@ -372,7 +372,7 @@ HTML_TEMPLATE = f"""<!doctype html>
         <div class="panel-card" style="max-width:480px">
           <div class="panel-head">
             <div>
-              <div class="eyebrow">30 Hz Authoritative WebSocket · Max 5 Players</div>
+              <div class="eyebrow">30 Hz Authoritative WebSocket · Max 100 Players</div>
               <h2>Multiplayer &amp; PCMC World</h2>
             </div>
             <button class="close-btn" data-close type="button">Close ✕</button>
@@ -380,6 +380,13 @@ HTML_TEMPLATE = f"""<!doctype html>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
             <input id="mpName" class="pos-input" type="text" placeholder="Your name" value="Rider" maxlength="20" style="padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16)">
             <input id="mpRoom" class="pos-input" type="text" placeholder="Room code" value="PCMC-1" maxlength="16" style="padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16)">
+          </div>
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:4px">Party Mode</div>
+          <div class="btn-row" id="mpModeBtns" style="margin-bottom:8px;flex-wrap:wrap;gap:6px">
+            <button class="hud-btn" data-mode="duo" type="button">Duo (2)</button>
+            <button class="hud-btn" data-mode="trio" type="button">Trio (3)</button>
+            <button class="hud-btn" data-mode="squad4" type="button">Squad (4)</button>
+            <button class="hud-btn active" data-mode="squad" type="button">Squad+ (5)</button>
           </div>
           <input id="mpUrl" type="text" placeholder="WS URL (blank = auto ws://localhost:8080)" style="width:100%;margin-bottom:8px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16)">
           <div class="btn-row" style="margin-bottom:8px;flex-wrap:wrap;gap:6px">
@@ -390,8 +397,8 @@ HTML_TEMPLATE = f"""<!doctype html>
             <button class="btn-pill" id="mpRespawnBtn" type="button">Respawn</button>
             <button class="btn-pill" id="mpWeatherBtn" type="button">Weather: Clear</button>
           </div>
-          <div id="mpStatus" class="muted-text" style="font-size:12px;margin-bottom:8px">Offline single-player mode · Run <code>node server/server.js</code> or Colyseus 0.18 (<code>:2567</code>) + City World (<code>:2570</code>) on your laptop.</div>
-          <div style="font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:4px">Connected Players (up to 5 colors)</div>
+          <div id="mpStatus" class="muted-text" style="font-size:12px;margin-bottom:8px">Offline single-player mode · Max 100 players/server · Run <code>node server/server.js</code> or Colyseus 0.18 (<code>:2567</code>).</div>
+          <div id="mpPlayersHdr" style="font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:4px">Connected Players (Squad+ · max 5)</div>
           <div id="mpPlayers" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;font-size:12px"></div>
           <div style="font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:4px">Explore PCMC Neighbourhood &amp; Interiors</div>
           <div class="btn-row" id="mpZones" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">

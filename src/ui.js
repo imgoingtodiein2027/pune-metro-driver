@@ -1134,6 +1134,35 @@
         if (inviteParams.room && roomInp) roomInp.value = inviteParams.room;
         if (inviteParams.ws && urlInp) urlInp.value = inviteParams.ws;
 
+        var MODE_INFO = {
+          duo: { label: 'Duo', max: 2 },
+          trio: { label: 'Trio', max: 3 },
+          squad4: { label: 'Squad', max: 4 },
+          squad: { label: 'Squad+', max: 5 }
+        };
+        var urlMode = '';
+        try { urlMode = (new URLSearchParams(location.search).get('mode') || '').toLowerCase(); } catch (_) {}
+        var selectedMode = (urlMode && MODE_INFO[urlMode]) ? urlMode : (S.partyMode && MODE_INFO[S.partyMode] ? S.partyMode : 'squad');
+        S.partyMode = selectedMode;
+        function syncModeUi() {
+          var mi = MODE_INFO[selectedMode] || MODE_INFO.squad;
+          var hdr = document.getElementById('mpPlayersHdr');
+          if (hdr) hdr.textContent = 'Connected Players (' + mi.label + ' · max ' + mi.max + ')';
+          document.querySelectorAll('#mpModeBtns [data-mode]').forEach(function(mb) {
+            mb.classList.toggle('active', mb.dataset.mode === selectedMode);
+          });
+        }
+        document.querySelectorAll('#mpModeBtns [data-mode]').forEach(function(mb) {
+          mb.onclick = function() {
+            if (!MODE_INFO[mb.dataset.mode]) return;
+            selectedMode = mb.dataset.mode;
+            S.partyMode = selectedMode;
+            syncModeUi();
+            setMsgSafe('Party mode set to ' + MODE_INFO[selectedMode].label + ' (max ' + MODE_INFO[selectedMode].max + ' players)');
+          };
+        });
+        syncModeUi();
+
         function doConnect() {
           var net = game.net;
           if (!net) return;
@@ -1160,20 +1189,31 @@
           var nm = (document.getElementById('mpName').value || 'Rider').trim();
           var base = ((urlInp && urlInp.value) || '').trim().replace(/^ws/, 'http') || 'http://localhost:2567';
           var worldUrl = base.replace(/:\d+$/, ':2570');
-          if (stEl) stEl.textContent = 'Connecting Colyseus 0.18 (' + base + ')…';
-          bridge.authLogin(base, nm, S.avatar)
-            .then(function() { return bridge.reserveColyseusSeat({ zoneId: S.zone || 'pcmc' }); })
+          var mi = MODE_INFO[selectedMode] || MODE_INFO.squad;
+          if (stEl) stEl.textContent = 'Connecting Colyseus 0.18 (' + base + ') · ' + mi.label + '…';
+          var statusSummary = '';
+          (bridge.fetchServerStatus ? bridge.fetchServerStatus(base).catch(function() { return null; }) : Promise.resolve(null))
+            .then(function(srv) {
+              if (srv && srv.full) {
+                throw new Error('Server full (' + srv.players + '/' + srv.maxPlayers + ' players)');
+              }
+              if (srv && typeof srv.players === 'number') {
+                statusSummary = ' · ' + srv.players + '/' + srv.maxPlayers + ' online';
+              }
+              return bridge.authLogin(base, nm, S.avatar);
+            })
+            .then(function() { return bridge.reserveColyseusSeat({ zoneId: S.zone || 'pcmc', mode: selectedMode }); })
             .then(function(seat) {
               var rid = seat.roomId || (seat.room && seat.room.roomId) || 'metro_city';
               if (roomInp) roomInp.value = rid;
-              if (stEl) stEl.textContent = 'Colyseus seat reserved · Room ' + rid + ' · max 5 players';
+              if (stEl) stEl.textContent = 'Colyseus seat reserved · Room ' + rid + ' · ' + mi.label + ' (max ' + mi.max + ')' + statusSummary;
               return bridge.fetchCityWorld(worldUrl).catch(function() { return null; });
             })
             .then(function(wd) {
               if (wd && stEl) stEl.textContent += ' · World synced (' + (wd.events ? wd.events.length : 0) + ' events)';
             })
             .catch(function(err) {
-              if (stEl) stEl.textContent = 'Colyseus offline (' + err.message + ') — start metro-multiplayer on :2567.';
+              if (stEl) stEl.textContent = 'Colyseus: ' + err.message;
             });
         };
         if (newRoomBtn) newRoomBtn.onclick = function() {
@@ -1181,16 +1221,17 @@
           if (roomInp) roomInp.value = code;
           if (game.net && (game.net.connected || game.net.reconnecting)) game.net.disconnect();
           doConnect();
-          setMsgSafe('Created private room ' + code + ' — click Copy Invite Link!');
+          setMsgSafe('Created ' + (MODE_INFO[selectedMode] || MODE_INFO.squad).label + ' room ' + code + ' — click Copy Invite Link!');
           renderMultiState();
         };
         if (copyLinkBtn) copyLinkBtn.onclick = function() {
           var rm = ((roomInp && roomInp.value) || 'PCMC-1').trim().toUpperCase();
           var ur = ((urlInp && urlInp.value) || '').trim();
-          var link = location.origin + location.pathname + '?room=' + encodeURIComponent(rm) + (ur ? ('&ws=' + encodeURIComponent(ur)) : '');
+          var mi = MODE_INFO[selectedMode] || MODE_INFO.squad;
+          var link = location.origin + location.pathname + '?room=' + encodeURIComponent(rm) + '&mode=' + encodeURIComponent(selectedMode) + (ur ? ('&ws=' + encodeURIComponent(ur)) : '');
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(link).then(function() {
-              setMsgSafe('Invite link copied: ' + rm + ' (max 5 players)');
+              setMsgSafe('Invite link copied: ' + rm + ' (' + mi.label + ' · max ' + mi.max + ')');
             }).catch(function() {
               window.prompt('Share this multiplayer invite link:', link);
             });

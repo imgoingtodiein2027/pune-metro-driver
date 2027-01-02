@@ -3222,7 +3222,7 @@ canvas#c {
         <div class="panel-card" style="max-width:480px">
           <div class="panel-head">
             <div>
-              <div class="eyebrow">30 Hz Authoritative WebSocket · Max 5 Players</div>
+              <div class="eyebrow">30 Hz Authoritative WebSocket · Max 100 Players</div>
               <h2>Multiplayer &amp; PCMC World</h2>
             </div>
             <button class="close-btn" data-close type="button">Close ✕</button>
@@ -3230,6 +3230,13 @@ canvas#c {
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
             <input id="mpName" class="pos-input" type="text" placeholder="Your name" value="Rider" maxlength="20" style="padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16)">
             <input id="mpRoom" class="pos-input" type="text" placeholder="Room code" value="PCMC-1" maxlength="16" style="padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16)">
+          </div>
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:4px">Party Mode</div>
+          <div class="btn-row" id="mpModeBtns" style="margin-bottom:8px;flex-wrap:wrap;gap:6px">
+            <button class="hud-btn" data-mode="duo" type="button">Duo (2)</button>
+            <button class="hud-btn" data-mode="trio" type="button">Trio (3)</button>
+            <button class="hud-btn" data-mode="squad4" type="button">Squad (4)</button>
+            <button class="hud-btn active" data-mode="squad" type="button">Squad+ (5)</button>
           </div>
           <input id="mpUrl" type="text" placeholder="WS URL (blank = auto ws://localhost:8080)" style="width:100%;margin-bottom:8px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16)">
           <div class="btn-row" style="margin-bottom:8px;flex-wrap:wrap;gap:6px">
@@ -3240,8 +3247,8 @@ canvas#c {
             <button class="btn-pill" id="mpRespawnBtn" type="button">Respawn</button>
             <button class="btn-pill" id="mpWeatherBtn" type="button">Weather: Clear</button>
           </div>
-          <div id="mpStatus" class="muted-text" style="font-size:12px;margin-bottom:8px">Offline single-player mode · Run <code>node server/server.js</code> or Colyseus 0.18 (<code>:2567</code>) + City World (<code>:2570</code>) on your laptop.</div>
-          <div style="font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:4px">Connected Players (up to 5 colors)</div>
+          <div id="mpStatus" class="muted-text" style="font-size:12px;margin-bottom:8px">Offline single-player mode · Max 100 players/server · Run <code>node server/server.js</code> or Colyseus 0.18 (<code>:2567</code>).</div>
+          <div id="mpPlayersHdr" style="font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:4px">Connected Players (Squad+ · max 5)</div>
           <div id="mpPlayers" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;font-size:12px"></div>
           <div style="font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:4px">Explore PCMC Neighbourhood &amp; Interiors</div>
           <div class="btn-row" id="mpZones" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">
@@ -23295,6 +23302,18 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       });
     }
 
+    // Query live server player count & mode availability (max 100 players)
+    function fetchServerStatus(baseUrl) {
+      var normalized;
+      try {
+        normalized = normalizeHttpUrl(baseUrl, state.baseUrl || DEFAULT_BASE_URL);
+      } catch (err) {
+        return Promise.reject(err);
+      }
+      state.baseUrl = normalized;
+      return requestJson(state.baseUrl + '/api/server/status', {}, 'Status');
+    }
+
     // Reserve a seat in Colyseus 0.18 metro_city via official HTTP Matchmaker API
     function reserveColyseusSeat(roomOptions) {
       if (!state.token) {
@@ -23309,7 +23328,8 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       state.baseUrl = normalized;
       var body = Object.assign({
         cityId: 'pune-pcmc',
-        zoneId: 'platform'
+        zoneId: 'platform',
+        mode: 'squad'
       }, roomOptions || {}, {
         token: state.token,
         joinNonce: (roomOptions && roomOptions.joinNonce) || makeNonce()
@@ -23381,6 +23401,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       state: state,
       authLogin: authLogin,
       fetchCityWorld: fetchCityWorld,
+      fetchServerStatus: fetchServerStatus,
       reserveColyseusSeat: reserveColyseusSeat,
       requestHandoff: requestHandoff,
       commitHandoff: commitHandoff
@@ -27926,6 +27947,35 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         if (inviteParams.room && roomInp) roomInp.value = inviteParams.room;
         if (inviteParams.ws && urlInp) urlInp.value = inviteParams.ws;
 
+        var MODE_INFO = {
+          duo: { label: 'Duo', max: 2 },
+          trio: { label: 'Trio', max: 3 },
+          squad4: { label: 'Squad', max: 4 },
+          squad: { label: 'Squad+', max: 5 }
+        };
+        var urlMode = '';
+        try { urlMode = (new URLSearchParams(location.search).get('mode') || '').toLowerCase(); } catch (_) {}
+        var selectedMode = (urlMode && MODE_INFO[urlMode]) ? urlMode : (S.partyMode && MODE_INFO[S.partyMode] ? S.partyMode : 'squad');
+        S.partyMode = selectedMode;
+        function syncModeUi() {
+          var mi = MODE_INFO[selectedMode] || MODE_INFO.squad;
+          var hdr = document.getElementById('mpPlayersHdr');
+          if (hdr) hdr.textContent = 'Connected Players (' + mi.label + ' · max ' + mi.max + ')';
+          document.querySelectorAll('#mpModeBtns [data-mode]').forEach(function(mb) {
+            mb.classList.toggle('active', mb.dataset.mode === selectedMode);
+          });
+        }
+        document.querySelectorAll('#mpModeBtns [data-mode]').forEach(function(mb) {
+          mb.onclick = function() {
+            if (!MODE_INFO[mb.dataset.mode]) return;
+            selectedMode = mb.dataset.mode;
+            S.partyMode = selectedMode;
+            syncModeUi();
+            setMsgSafe('Party mode set to ' + MODE_INFO[selectedMode].label + ' (max ' + MODE_INFO[selectedMode].max + ' players)');
+          };
+        });
+        syncModeUi();
+
         function doConnect() {
           var net = game.net;
           if (!net) return;
@@ -27952,20 +28002,31 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
           var nm = (document.getElementById('mpName').value || 'Rider').trim();
           var base = ((urlInp && urlInp.value) || '').trim().replace(/^ws/, 'http') || 'http://localhost:2567';
           var worldUrl = base.replace(/:\d+$/, ':2570');
-          if (stEl) stEl.textContent = 'Connecting Colyseus 0.18 (' + base + ')…';
-          bridge.authLogin(base, nm, S.avatar)
-            .then(function() { return bridge.reserveColyseusSeat({ zoneId: S.zone || 'pcmc' }); })
+          var mi = MODE_INFO[selectedMode] || MODE_INFO.squad;
+          if (stEl) stEl.textContent = 'Connecting Colyseus 0.18 (' + base + ') · ' + mi.label + '…';
+          var statusSummary = '';
+          (bridge.fetchServerStatus ? bridge.fetchServerStatus(base).catch(function() { return null; }) : Promise.resolve(null))
+            .then(function(srv) {
+              if (srv && srv.full) {
+                throw new Error('Server full (' + srv.players + '/' + srv.maxPlayers + ' players)');
+              }
+              if (srv && typeof srv.players === 'number') {
+                statusSummary = ' · ' + srv.players + '/' + srv.maxPlayers + ' online';
+              }
+              return bridge.authLogin(base, nm, S.avatar);
+            })
+            .then(function() { return bridge.reserveColyseusSeat({ zoneId: S.zone || 'pcmc', mode: selectedMode }); })
             .then(function(seat) {
               var rid = seat.roomId || (seat.room && seat.room.roomId) || 'metro_city';
               if (roomInp) roomInp.value = rid;
-              if (stEl) stEl.textContent = 'Colyseus seat reserved · Room ' + rid + ' · max 5 players';
+              if (stEl) stEl.textContent = 'Colyseus seat reserved · Room ' + rid + ' · ' + mi.label + ' (max ' + mi.max + ')' + statusSummary;
               return bridge.fetchCityWorld(worldUrl).catch(function() { return null; });
             })
             .then(function(wd) {
               if (wd && stEl) stEl.textContent += ' · World synced (' + (wd.events ? wd.events.length : 0) + ' events)';
             })
             .catch(function(err) {
-              if (stEl) stEl.textContent = 'Colyseus offline (' + err.message + ') — start metro-multiplayer on :2567.';
+              if (stEl) stEl.textContent = 'Colyseus: ' + err.message;
             });
         };
         if (newRoomBtn) newRoomBtn.onclick = function() {
@@ -27973,16 +28034,17 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
           if (roomInp) roomInp.value = code;
           if (game.net && (game.net.connected || game.net.reconnecting)) game.net.disconnect();
           doConnect();
-          setMsgSafe('Created private room ' + code + ' — click Copy Invite Link!');
+          setMsgSafe('Created ' + (MODE_INFO[selectedMode] || MODE_INFO.squad).label + ' room ' + code + ' — click Copy Invite Link!');
           renderMultiState();
         };
         if (copyLinkBtn) copyLinkBtn.onclick = function() {
           var rm = ((roomInp && roomInp.value) || 'PCMC-1').trim().toUpperCase();
           var ur = ((urlInp && urlInp.value) || '').trim();
-          var link = location.origin + location.pathname + '?room=' + encodeURIComponent(rm) + (ur ? ('&ws=' + encodeURIComponent(ur)) : '');
+          var mi = MODE_INFO[selectedMode] || MODE_INFO.squad;
+          var link = location.origin + location.pathname + '?room=' + encodeURIComponent(rm) + '&mode=' + encodeURIComponent(selectedMode) + (ur ? ('&ws=' + encodeURIComponent(ur)) : '');
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(link).then(function() {
-              setMsgSafe('Invite link copied: ' + rm + ' (max 5 players)');
+              setMsgSafe('Invite link copied: ' + rm + ' (' + mi.label + ' · max ' + mi.max + ')');
             }).catch(function() {
               window.prompt('Share this multiplayer invite link:', link);
             });

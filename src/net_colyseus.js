@@ -187,6 +187,18 @@
       });
     }
 
+    // Query live server player count & mode availability (max 100 players)
+    function fetchServerStatus(baseUrl) {
+      var normalized;
+      try {
+        normalized = normalizeHttpUrl(baseUrl, state.baseUrl || DEFAULT_BASE_URL);
+      } catch (err) {
+        return Promise.reject(err);
+      }
+      state.baseUrl = normalized;
+      return requestJson(state.baseUrl + '/api/server/status', {}, 'Status');
+    }
+
     // Reserve a seat in Colyseus 0.18 metro_city via official HTTP Matchmaker API
     function reserveColyseusSeat(roomOptions) {
       if (!state.token) {
@@ -201,7 +213,8 @@
       state.baseUrl = normalized;
       var body = Object.assign({
         cityId: 'pune-pcmc',
-        zoneId: 'platform'
+        zoneId: 'platform',
+        mode: 'squad'
       }, roomOptions || {}, {
         token: state.token,
         joinNonce: (roomOptions && roomOptions.joinNonce) || makeNonce()
@@ -273,6 +286,7 @@
       state: state,
       authLogin: authLogin,
       fetchCityWorld: fetchCityWorld,
+      fetchServerStatus: fetchServerStatus,
       reserveColyseusSeat: reserveColyseusSeat,
       requestHandoff: requestHandoff,
       commitHandoff: commitHandoff
