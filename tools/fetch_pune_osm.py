@@ -167,13 +167,13 @@ def convert_overpass(osm):
             "parks": len(parks),
             "trees": len(trees),
         },
-        "roads": roads[:600],
-        "buildings": buildings[:1500],
-        "pois": pois[:400],
-        "busStops": bus_stops[:150],
-        "parkings": parkings[:120],
-        "parks": parks[:80],
-        "trees": trees[:600],
+        "roads": roads[:2000],
+        "buildings": buildings[:8000],
+        "pois": pois[:1000],
+        "busStops": bus_stops[:300],
+        "parkings": parkings[:200],
+        "parks": parks[:150],
+        "trees": trees[:1200],
     }
 
 
