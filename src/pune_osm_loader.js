@@ -324,7 +324,8 @@
         osmGroup.add(sub);
 
         var buckets = [[], [], [], []];
-        var parapets = [], tanks = [], plinths = [];
+        var parapets = [], tanks = [], tankStands = [], plinths = [], mumties = [], chajjas = [], shutters = [], solars = [];
+        var awnings = [[], [], [], []];
         var keptBldgs = 0;
         (json.buildings || []).forEach(function(b, idx) {
           var bw = Number(b.w) || 8, bd = Number(b.d) || 8, bh = Number(b.h) || 10;
@@ -336,26 +337,54 @@
           if (Math.abs(bx + 10) < 38 && Math.abs(bz - 480) < 62) return;
           buckets[idx % 4].push({ w: bw, h: bh, d: bd, x: bx, y: GY + bh * 0.5, z: bz });
           // Grounded dark concrete plinth / contact skirt
-          plinths.push({ w: bw + 0.35, h: 0.45, d: bd + 0.35, x: bx, y: GY + 0.22, z: bz });
+          plinths.push({ w: bw + 0.38, h: 0.48, d: bd + 0.38, x: bx, y: GY + 0.24, z: bz });
           // Rooftop parapet trim cap
-          parapets.push({ w: bw + 0.22, h: 0.32, d: bd + 0.22, x: bx, y: GY + bh + 0.16, z: bz });
-          // Occasional authentic rooftop Sintex-style water tank (every 2nd building)
+          parapets.push({ w: bw + 0.24, h: 0.34, d: bd + 0.24, x: bx, y: GY + bh + 0.17, z: bz });
+          // Ground-floor shopfront rolled-steel shutter band & colorful Pune awning
+          if (bw >= 4.5 && bd >= 4.5) {
+            var frontZ = (idx % 2 === 0) ? (bz + bd * 0.5 + 0.08) : (bz - bd * 0.5 - 0.08);
+            var shW = Math.max(2.6, bw * 0.68);
+            shutters.push({ w: shW, h: 2.35, d: 0.14, x: bx, y: GY + 1.55, z: frontZ });
+            awnings[idx % 4].push({ w: shW + 0.35, h: 0.18, d: 0.85, x: bx, y: GY + 2.86, z: frontZ + (idx % 2 === 0 ? 0.38 : -0.38) });
+          }
+          // Mid-floor protruding chajja sunshade / balcony slab on multi-storey buildings
+          if (bh >= 7.0 && bw >= 5.0 && bd >= 5.0) {
+            chajjas.push({ w: bw + 0.55, h: 0.20, d: bd + 0.55, x: bx, y: GY + 3.45, z: bz });
+            if (bh >= 10.5) chajjas.push({ w: bw + 0.48, h: 0.18, d: bd + 0.48, x: bx, y: GY + 6.75, z: bz });
+          }
+          // Staircase headroom / lift-shaft mumty room on taller buildings
+          if (bh >= 9.0 && bw >= 6.0 && bd >= 6.0 && idx % 3 !== 1) {
+            var mw = Math.min(3.4, bw * 0.28), md = Math.min(3.2, bd * 0.28);
+            mumties.push({ w: mw, h: 2.35, d: md, x: bx - bw * 0.14, y: GY + bh + 1.48, z: bz - bd * 0.12 });
+          }
+          // Rooftop Sintex-style water tank + raised masonry stand (every 2nd building)
           if (idx % 2 === 0 && bw >= 5 && bd >= 5) {
-            tanks.push({
-              w: 1.25, h: 1.45, d: 1.25,
-              x: bx + ((idx % 3) - 1) * (bw * 0.22),
-              y: GY + bh + 1.02,
-              z: bz + ((idx % 5 < 2 ? 1 : -1) * (bd * 0.2))
-            });
+            var tx = bx + ((idx % 3) - 1) * (bw * 0.22);
+            var tz = bz + ((idx % 5 < 2 ? 1 : -1) * (bd * 0.2));
+            tankStands.push({ w: 1.45, h: 0.42, d: 1.45, x: tx, y: GY + bh + 0.52, z: tz });
+            tanks.push({ w: 1.22, h: 1.38, d: 1.22, x: tx, y: GY + bh + 1.42, z: tz });
+          }
+          // Rooftop solar water heater collector panel (very common in Pune/PCMC!)
+          if (idx % 4 === 0 && bw >= 6 && bd >= 6) {
+            solars.push({ w: 1.9, h: 0.16, d: 1.2, x: bx + bw * 0.18, y: GY + bh + 0.72, z: bz + bd * 0.16, rx: 0.28 });
           }
           keptBldgs++;
         });
         buckets.forEach(function(arr, bi) {
           if (arr.length) E.addBatched(sub, arr, osmPlasterMats[bi]);
         });
-        if (plinths.length) E.addBatched(sub, plinths, E.M(0x45494f));
+        var awningCols = [0x9f1239, 0x0f766e, 0x1d4ed8, 0xc2410c];
+        awnings.forEach(function(arr, ai) {
+          if (arr.length) E.addBatched(sub, arr, E.M(awningCols[ai]));
+        });
+        if (plinths.length) E.addBatched(sub, plinths, E.M(0x3f434a));
         if (parapets.length) E.addBatched(sub, parapets, E.M(0xa69c8b));
+        if (chajjas.length) E.addBatched(sub, chajjas, E.M(0xc4b9a6));
+        if (shutters.length) E.addBatched(sub, shutters, E.M(0x525866));
+        if (mumties.length) E.addBatched(sub, mumties, E.M(0xcfc5b4));
+        if (tankStands.length) E.addBatched(sub, tankStands, E.M(0x7d7a72));
         if (tanks.length) E.addBatched(sub, tanks, E.M(0x1f2630));
+        if (solars.length) E.addBatched(sub, solars, E.M(0x1e3a5f, { pbr: true, metal: 0.65, rough: 0.22 }));
 
         var rItems = [];
         (json.roads || []).forEach(function(rd) {
@@ -371,12 +400,28 @@
         });
         if (rItems.length) E.addBatched(sub, rItems, osmRoadMat);
 
-        var bsItems = [];
+        // Mini detailed PMPML Bus Shelters (roof cap + rear panel + steel bench)
+        var bsRoofs = [], bsBacks = [], bsSeats = [];
         (json.busStops || []).forEach(function(bs) {
           if (!Number.isFinite(bs.x) || !Number.isFinite(bs.z)) return;
-          bsItems.push({ w: 2.2, h: 2.5, d: 1.0, x: bs.x, y: GY + 1.25, z: bs.z });
+          bsBacks.push({ w: 3.4, h: 2.3, d: 0.14, x: bs.x, y: GY + 1.15, z: bs.z - 0.55 });
+          bsRoofs.push({ w: 3.8, h: 0.22, d: 1.65, x: bs.x, y: GY + 2.42, z: bs.z });
+          bsSeats.push({ w: 2.5, h: 0.45, d: 0.46, x: bs.x, y: GY + 0.45, z: bs.z - 0.22 });
         });
-        if (bsItems.length) E.addBatched(sub, bsItems, osmStopMat);
+        if (bsBacks.length) E.addBatched(sub, bsBacks, E.M(0xcbd5e1));
+        if (bsRoofs.length) E.addBatched(sub, bsRoofs, osmStopMat);
+        if (bsSeats.length) E.addBatched(sub, bsSeats, E.M(0x475569));
+
+        // Real OSM POI sign markers (bakeries, restaurants, shops)
+        var poiPosts = [], poiBoards = [];
+        (json.pois || []).forEach(function(po) {
+          if (!Number.isFinite(po.x) || !Number.isFinite(po.z)) return;
+          if (Math.abs(po.x) < 30 && po.z > -60 && po.z < 100) return;
+          poiPosts.push({ w: 0.14, h: 2.4, d: 0.14, x: po.x, y: GY + 1.2, z: po.z });
+          poiBoards.push({ w: 1.25, h: 0.52, d: 0.10, x: po.x, y: GY + 2.45, z: po.z });
+        });
+        if (poiPosts.length) E.addBatched(sub, poiPosts, E.M(0x334155));
+        if (poiBoards.length) E.addBatched(sub, poiBoards, E.M(0x0284c7));
 
         osmStats.chunks++;
         osmStats.buildings += keptBldgs;
@@ -385,7 +430,7 @@
         osmStats.pois += (json.pois || []).length;
         var stEl = typeof document !== 'undefined' && document.getElementById('osmImportStatus');
         if (stEl) {
-          stEl.textContent = 'Real OSM active (' + osmStats.chunks + ' chunks · ' + osmStats.roads + ' roads · ' + osmStats.buildings + ' buildings · ' + osmStats.busStops + ' bus stops) · © OpenStreetMap contributors (ODbL 1.0)';
+          stEl.textContent = 'Real OSM active (' + osmStats.chunks + ' chunks · ' + osmStats.roads + ' roads · ' + osmStats.buildings + ' detailed buildings · ' + osmStats.busStops + ' shelters · ' + osmStats.pois + ' POIs) · © OpenStreetMap contributors (ODbL 1.0)';
         }
       }).catch(function() {});
       });
