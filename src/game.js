@@ -654,12 +654,43 @@
       setMsg('Stepped onto ' + currentTarget().name + ' platform.', 2.5);
     }
 
+    function tryZoneTransition() {
+      if (S.zone === 'platform' && S.px >= 4.9 && S.pz >= 27.5 && S.pz <= 36.5) {
+        S.zone = 'concourse';
+        S.px = 14.0; S.pz = 32.0; S.py = -5.42;
+        setMsg('Took stairs/lift down to PCMC Concourse · [E] again near exit for Street', 3.0);
+        return true;
+      }
+      if (S.zone === 'concourse') {
+        if (S.pz >= 30.0 && S.pz <= 38.5 && S.px >= 10.0 && S.px <= 18.0) {
+          S.zone = 'platform';
+          S.px = 4.6; S.pz = 32.0; S.py = 0.915;
+          setMsg('Took lift/escalator up to Platform 1', 2.4);
+          return true;
+        }
+        if (S.pz <= 14.5 || S.px >= 18.5) {
+          S.zone = 'street';
+          S.px = 17.2; S.pz = 18.0; S.py = -13.93;
+          setMsg('Exited PCMC Station onto Pimpri-Chinchwad Street', 2.8);
+          return true;
+        }
+      }
+      if (S.zone === 'street' && Math.hypot(S.px - 17.2, S.pz - 14.0) < 4.5) {
+        S.zone = 'concourse';
+        S.px = 16.5; S.pz = 12.5; S.py = -5.42;
+        setMsg('Entered PCMC Station Concourse via Glass Lift · [E] for Platform 1', 3.0);
+        return true;
+      }
+      return false;
+    }
+
     function toggleSit() {
       if (S.sit) {
         S.px = S.sit.x > 0 ? 0.5 : -0.5;
         S.sit = null;
         return;
       }
+      if (tryZoneTransition()) return;
       if (!inTrain()) {
         setMsg('Board the train first to sit on a seat.', 2);
         return;
@@ -1050,7 +1081,7 @@
         if (inp && inp.jump && S.jumpY <= 0.01 && !S.sit) S.jumpVel = inTrain() ? 3.1 : 6.2;
         if (inp && inp.interact) {
           if (inTrain()) toggleSit();
-          else greetNPC();
+          else if (!tryZoneTransition()) greetNPC();
         }
         // Push player clear of train doorway threshold even if standing still when doors close!
         if (!doorsOpen() && (S.zone === 'train' || S.zone === 'platform')) {

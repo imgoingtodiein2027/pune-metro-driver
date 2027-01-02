@@ -10,9 +10,9 @@
     E.scene.add(root);
 
     var env = E.getEnvMap();
-    var bodyMat = new T.MeshLambertMaterial({ color: 0xe9ebef });
-    var accentMat = new T.MeshLambertMaterial({ color: 0x8a3fae });
-    var bandMat = new T.MeshLambertMaterial({ color: 0xf4249a });
+    var bodyMat = new T.MeshStandardMaterial({ color: 0xe9ebef, metalness: 0.42, roughness: 0.24, envMap: env, envMapIntensity: 1.15 });
+    var accentMat = new T.MeshStandardMaterial({ color: 0x8a3fae, metalness: 0.34, roughness: 0.22, envMap: env, envMapIntensity: 1.1 });
+    var bandMat = new T.MeshStandardMaterial({ color: 0xf4249a, metalness: 0.28, roughness: 0.24, envMap: env, envMapIntensity: 1.05 });
     var seatMat = new T.MeshStandardMaterial({ color: 0x7b4ab8, metalness: 0.14, roughness: 0.22, envMap: env, envMapIntensity: 1.0 });
     var stainlessMat = E.M(0xd2d7dd, { pbr: true, metal: 0.88, rough: 0.18, env: 1.3 });
     var darkSteel = E.M(0x1f2228);
@@ -633,12 +633,39 @@
     push(bTail, 0.08, 0.05, 0.08, 0.56, 1.85, 0.74);
     push(bDark, 0.52, 0.42, 0.48, 0, 1.25, 1.48);
 
-    push(bDark, 2.74, 2.86, 0.32, 0, 2.25, 69.2);
-    push(bAccent, 2.70, 0.10, 0.36, 0, 3.63, 69.2);
-    glassPlanes.push({ w: 2.1, h: 1.20, x: 0, y: 2.55, z: 69.37, front: true });
-    push(bTail, 0.12, 0.48, 0.06, -1.18, 1.58, 69.38);
-    push(bTail, 0.12, 0.48, 0.06, 1.18, 1.58, 69.38);
-    push(bMetal, 0.36, 0.22, 0.55, 0, 0.46, 69.55);
+    // Sculpted symmetric rear cab mask matching the front profile (z = 69.0..71.2)
+    push(bBody, 2.74, 0.34, 1.45, 0, 1.15, 69.72);
+    push(bBody, 2.66, 0.34, 1.15, 0, 3.55, 69.58);
+    push(bAccent, 2.76, 0.14, 1.18, 0, 3.66, 69.60);
+    push(bAccent, 2.78, 0.28, 0.65, 0, 0.92, 69.34);
+    // Curved lower skirt & rear Scharfenberg coupler
+    push(bDark, 2.52, 0.56, 0.72, 0, 0.58, 69.48);
+    push(bMetal, 0.36, 0.22, 0.68, 0, 0.46, 70.05);
+    // Sloped black aerodynamic mask panel
+    var rearMask = new T.Mesh(new T.BoxGeometry(2.68, 1.98, 0.14), cabMaskMat);
+    rearMask.position.set(0, 2.28, 70.18);
+    rearMask.rotation.x = -0.18;
+    root.add(rearMask);
+    // Rear sloped roof cap
+    var rearCap = new T.Mesh(new T.BoxGeometry(2.62, 0.22, 1.18), bodyMat);
+    rearCap.position.set(0, 3.58, 69.78);
+    rearCap.rotation.x = 0.20;
+    root.add(rearCap);
+    // Sloped tinted rear windshield & LED destination band
+    var rearGlass = new T.Mesh(new T.PlaneGeometry(2.14, 1.18), glassMat);
+    rearGlass.position.set(0, 2.48, 70.28);
+    rearGlass.rotation.x = -0.18;
+    root.add(rearGlass);
+    push(bDark, 1.76, 0.20, 0.08, 0, 3.16, 70.06);
+    // Twin vertical red LED tail lamps & central marker lamp
+    push(bTail, 0.12, 0.52, 0.08, -1.16, 1.62, 70.28);
+    push(bTail, 0.12, 0.52, 0.08, 1.16, 1.62, 70.28);
+    push(bTail, 0.24, 0.08, 0.08, 0, 1.18, 70.24);
+    [-1, 1].forEach(function(sd) {
+      push(bBody, 0.10, 0.96, 1.10, sd * 1.38, 1.45, 69.62);
+      push(bBody, 0.10, 0.54, 1.10, sd * 1.38, 3.38, 69.62);
+      push(bDark, 0.12, 0.30, 0.07, sd * 1.48, 2.52, 69.95);
+    });
 
     E.addBatched(root, bBody, bodyMat, { cast: true, receive: true });
     E.addBatched(root, bAccent, accentMat);

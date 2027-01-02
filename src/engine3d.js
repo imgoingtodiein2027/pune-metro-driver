@@ -5,10 +5,10 @@
   var T = G.THREE;
 
   var QUALITY_PRESETS = {
-    low:       { label: 'Low',       dpr: 1.0,  resScale: 0.85, shadows: false, shadowSize: 512,  shadowEvery: 99, maxCrowd: 18, fogFar: 680,  exposure: 1.08, clouds: 0.35, aniso: 4,  gi: 0.25, ao: 0.00, aa: 'off',      aaMode: 0, bloom: 0.00, texPoolMB: 32,  texRes: 128 },
-    balanced:  { label: 'Balanced',  dpr: 1.25, resScale: 1.00, shadows: true,  shadowSize: 1024, shadowEvery: 6,  maxCrowd: 28, fogFar: 920,  exposure: 1.07, clouds: 0.72, aniso: 8,  gi: 0.55, ao: 0.18, aa: 'fxaa',     aaMode: 1, bloom: 0.00, texPoolMB: 64,  texRes: 256 },
-    high:      { label: 'High',      dpr: 1.75, resScale: 1.00, shadows: true,  shadowSize: 2048, shadowEvery: 3,  maxCrowd: 36, fogFar: 1250, exposure: 1.08, clouds: 1.00, aniso: 16, gi: 0.85, ao: 0.42, aa: 'fxaa',     aaMode: 1, bloom: 0.12, texPoolMB: 128, texRes: 256 },
-    ultra:     { label: 'Ultra',     dpr: 2.0,  resScale: 1.00, shadows: true,  shadowSize: 4096, shadowEvery: 2,  maxCrowd: 48, fogFar: 1650, exposure: 1.06, clouds: 1.00, aniso: 16, gi: 1.00, ao: 0.70, aa: 'taa_cas',  aaMode: 2, bloom: 0.20, texPoolMB: 256, texRes: 512 },
+    low:       { label: 'Low (HD)',  dpr: 1.0,  resScale: 1.00, shadows: false, shadowSize: 512,  shadowEvery: 99, maxCrowd: 18, fogFar: 950,  exposure: 1.08, clouds: 0.75, aniso: 8,  gi: 0.62, ao: 0.00, aa: 'off',      aaMode: 0, bloom: 0.00, texPoolMB: 48,  texRes: 256 },
+    balanced:  { label: 'Balanced',  dpr: 1.25, resScale: 1.00, shadows: true,  shadowSize: 1024, shadowEvery: 6,  maxCrowd: 28, fogFar: 1020, exposure: 1.07, clouds: 0.85, aniso: 8,  gi: 0.80, ao: 0.18, aa: 'fxaa',     aaMode: 1, bloom: 0.00, texPoolMB: 64,  texRes: 256 },
+    high:      { label: 'High',      dpr: 1.75, resScale: 1.00, shadows: true,  shadowSize: 2048, shadowEvery: 3,  maxCrowd: 36, fogFar: 1250, exposure: 1.08, clouds: 1.00, aniso: 16, gi: 0.95, ao: 0.42, aa: 'fxaa',     aaMode: 1, bloom: 0.12, texPoolMB: 128, texRes: 256 },
+    ultra:     { label: 'Ultra',     dpr: 2.0,  resScale: 1.00, shadows: true,  shadowSize: 4096, shadowEvery: 2,  maxCrowd: 48, fogFar: 1650, exposure: 1.06, clouds: 1.00, aniso: 16, gi: 1.05, ao: 0.70, aa: 'taa_cas',  aaMode: 2, bloom: 0.20, texPoolMB: 256, texRes: 512 },
     cinematic: { label: 'Cinematic', dpr: 2.0,  resScale: 1.12, shadows: true,  shadowSize: 4096, shadowEvery: 1,  maxCrowd: 60, fogFar: 2100, exposure: 1.05, clouds: 1.00, aniso: 16, gi: 1.22, ao: 0.88, aa: 'ssaa_taa', aaMode: 3, bloom: 0.28, texPoolMB: 384, texRes: 512 }
   };
 

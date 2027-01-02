@@ -555,7 +555,7 @@
     var n = ST[i].name, term = ST[ST.length - 1].name;
     paPlay([{ chime: 'wait' }, { say: [
       { l: 'en-IN', t: 'Attention please. The ' + D.LINES[_ctxState.lineKey].label + ' train to ' + term + ' arrives at ' + D.hms(arr).slice(0, 5) + ' on platform 1. Please stand behind the yellow line.' },
-      { l: 'mr-IN', t: 'कृपया लक्ष द्या. ' + D.dname(n) + 'कडे जाणारी गाडी पहिल्या फलाटावर येईल. पिवळी रेषेमागे उभे रहा.' },
+      { l: 'mr-IN', t: 'कृपया लक्ष द्या. ' + D.dname(term) + 'कडे जाणारी गाडी पहिल्या फलाटावर येईल. पिवळी रेषेमागे उभे रहा.' },
       { l: 'hi-IN', t: 'कृपया ध्यान दें. ' + D.dname(term) + ' की ओर जाने वाली गाडी पहले प्लेटफार्म पर आएगी. कृपया पीली रेखा के पीछे खड़े रहें.' }
     ] }]);
   }

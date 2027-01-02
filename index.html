@@ -4702,7 +4702,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     var n = ST[i].name, term = ST[ST.length - 1].name;
     paPlay([{ chime: 'wait' }, { say: [
       { l: 'en-IN', t: 'Attention please. The ' + D.LINES[_ctxState.lineKey].label + ' train to ' + term + ' arrives at ' + D.hms(arr).slice(0, 5) + ' on platform 1. Please stand behind the yellow line.' },
-      { l: 'mr-IN', t: 'कृपया लक्ष द्या. ' + D.dname(n) + 'कडे जाणारी गाडी पहिल्या फलाटावर येईल. पिवळी रेषेमागे उभे रहा.' },
+      { l: 'mr-IN', t: 'कृपया लक्ष द्या. ' + D.dname(term) + 'कडे जाणारी गाडी पहिल्या फलाटावर येईल. पिवळी रेषेमागे उभे रहा.' },
       { l: 'hi-IN', t: 'कृपया ध्यान दें. ' + D.dname(term) + ' की ओर जाने वाली गाडी पहले प्लेटफार्म पर आएगी. कृपया पीली रेखा के पीछे खड़े रहें.' }
     ] }]);
   }
@@ -6078,10 +6078,10 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
   var T = G.THREE;
 
   var QUALITY_PRESETS = {
-    low:       { label: 'Low',       dpr: 1.0,  resScale: 0.85, shadows: false, shadowSize: 512,  shadowEvery: 99, maxCrowd: 18, fogFar: 680,  exposure: 1.08, clouds: 0.35, aniso: 4,  gi: 0.25, ao: 0.00, aa: 'off',      aaMode: 0, bloom: 0.00, texPoolMB: 32,  texRes: 128 },
-    balanced:  { label: 'Balanced',  dpr: 1.25, resScale: 1.00, shadows: true,  shadowSize: 1024, shadowEvery: 6,  maxCrowd: 28, fogFar: 920,  exposure: 1.07, clouds: 0.72, aniso: 8,  gi: 0.55, ao: 0.18, aa: 'fxaa',     aaMode: 1, bloom: 0.00, texPoolMB: 64,  texRes: 256 },
-    high:      { label: 'High',      dpr: 1.75, resScale: 1.00, shadows: true,  shadowSize: 2048, shadowEvery: 3,  maxCrowd: 36, fogFar: 1250, exposure: 1.08, clouds: 1.00, aniso: 16, gi: 0.85, ao: 0.42, aa: 'fxaa',     aaMode: 1, bloom: 0.12, texPoolMB: 128, texRes: 256 },
-    ultra:     { label: 'Ultra',     dpr: 2.0,  resScale: 1.00, shadows: true,  shadowSize: 4096, shadowEvery: 2,  maxCrowd: 48, fogFar: 1650, exposure: 1.06, clouds: 1.00, aniso: 16, gi: 1.00, ao: 0.70, aa: 'taa_cas',  aaMode: 2, bloom: 0.20, texPoolMB: 256, texRes: 512 },
+    low:       { label: 'Low (HD)',  dpr: 1.0,  resScale: 1.00, shadows: false, shadowSize: 512,  shadowEvery: 99, maxCrowd: 18, fogFar: 950,  exposure: 1.08, clouds: 0.75, aniso: 8,  gi: 0.62, ao: 0.00, aa: 'off',      aaMode: 0, bloom: 0.00, texPoolMB: 48,  texRes: 256 },
+    balanced:  { label: 'Balanced',  dpr: 1.25, resScale: 1.00, shadows: true,  shadowSize: 1024, shadowEvery: 6,  maxCrowd: 28, fogFar: 1020, exposure: 1.07, clouds: 0.85, aniso: 8,  gi: 0.80, ao: 0.18, aa: 'fxaa',     aaMode: 1, bloom: 0.00, texPoolMB: 64,  texRes: 256 },
+    high:      { label: 'High',      dpr: 1.75, resScale: 1.00, shadows: true,  shadowSize: 2048, shadowEvery: 3,  maxCrowd: 36, fogFar: 1250, exposure: 1.08, clouds: 1.00, aniso: 16, gi: 0.95, ao: 0.42, aa: 'fxaa',     aaMode: 1, bloom: 0.12, texPoolMB: 128, texRes: 256 },
+    ultra:     { label: 'Ultra',     dpr: 2.0,  resScale: 1.00, shadows: true,  shadowSize: 4096, shadowEvery: 2,  maxCrowd: 48, fogFar: 1650, exposure: 1.06, clouds: 1.00, aniso: 16, gi: 1.05, ao: 0.70, aa: 'taa_cas',  aaMode: 2, bloom: 0.20, texPoolMB: 256, texRes: 512 },
     cinematic: { label: 'Cinematic', dpr: 2.0,  resScale: 1.12, shadows: true,  shadowSize: 4096, shadowEvery: 1,  maxCrowd: 60, fogFar: 2100, exposure: 1.05, clouds: 1.00, aniso: 16, gi: 1.22, ao: 0.88, aa: 'ssaa_taa', aaMode: 3, bloom: 0.28, texPoolMB: 384, texRes: 512 }
   };
 
@@ -9867,9 +9867,9 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     E.scene.add(root);
 
     var env = E.getEnvMap();
-    var bodyMat = new T.MeshLambertMaterial({ color: 0xe9ebef });
-    var accentMat = new T.MeshLambertMaterial({ color: 0x8a3fae });
-    var bandMat = new T.MeshLambertMaterial({ color: 0xf4249a });
+    var bodyMat = new T.MeshStandardMaterial({ color: 0xe9ebef, metalness: 0.42, roughness: 0.24, envMap: env, envMapIntensity: 1.15 });
+    var accentMat = new T.MeshStandardMaterial({ color: 0x8a3fae, metalness: 0.34, roughness: 0.22, envMap: env, envMapIntensity: 1.1 });
+    var bandMat = new T.MeshStandardMaterial({ color: 0xf4249a, metalness: 0.28, roughness: 0.24, envMap: env, envMapIntensity: 1.05 });
     var seatMat = new T.MeshStandardMaterial({ color: 0x7b4ab8, metalness: 0.14, roughness: 0.22, envMap: env, envMapIntensity: 1.0 });
     var stainlessMat = E.M(0xd2d7dd, { pbr: true, metal: 0.88, rough: 0.18, env: 1.3 });
     var darkSteel = E.M(0x1f2228);
@@ -10490,12 +10490,39 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
     push(bTail, 0.08, 0.05, 0.08, 0.56, 1.85, 0.74);
     push(bDark, 0.52, 0.42, 0.48, 0, 1.25, 1.48);
 
-    push(bDark, 2.74, 2.86, 0.32, 0, 2.25, 69.2);
-    push(bAccent, 2.70, 0.10, 0.36, 0, 3.63, 69.2);
-    glassPlanes.push({ w: 2.1, h: 1.20, x: 0, y: 2.55, z: 69.37, front: true });
-    push(bTail, 0.12, 0.48, 0.06, -1.18, 1.58, 69.38);
-    push(bTail, 0.12, 0.48, 0.06, 1.18, 1.58, 69.38);
-    push(bMetal, 0.36, 0.22, 0.55, 0, 0.46, 69.55);
+    // Sculpted symmetric rear cab mask matching the front profile (z = 69.0..71.2)
+    push(bBody, 2.74, 0.34, 1.45, 0, 1.15, 69.72);
+    push(bBody, 2.66, 0.34, 1.15, 0, 3.55, 69.58);
+    push(bAccent, 2.76, 0.14, 1.18, 0, 3.66, 69.60);
+    push(bAccent, 2.78, 0.28, 0.65, 0, 0.92, 69.34);
+    // Curved lower skirt & rear Scharfenberg coupler
+    push(bDark, 2.52, 0.56, 0.72, 0, 0.58, 69.48);
+    push(bMetal, 0.36, 0.22, 0.68, 0, 0.46, 70.05);
+    // Sloped black aerodynamic mask panel
+    var rearMask = new T.Mesh(new T.BoxGeometry(2.68, 1.98, 0.14), cabMaskMat);
+    rearMask.position.set(0, 2.28, 70.18);
+    rearMask.rotation.x = -0.18;
+    root.add(rearMask);
+    // Rear sloped roof cap
+    var rearCap = new T.Mesh(new T.BoxGeometry(2.62, 0.22, 1.18), bodyMat);
+    rearCap.position.set(0, 3.58, 69.78);
+    rearCap.rotation.x = 0.20;
+    root.add(rearCap);
+    // Sloped tinted rear windshield & LED destination band
+    var rearGlass = new T.Mesh(new T.PlaneGeometry(2.14, 1.18), glassMat);
+    rearGlass.position.set(0, 2.48, 70.28);
+    rearGlass.rotation.x = -0.18;
+    root.add(rearGlass);
+    push(bDark, 1.76, 0.20, 0.08, 0, 3.16, 70.06);
+    // Twin vertical red LED tail lamps & central marker lamp
+    push(bTail, 0.12, 0.52, 0.08, -1.16, 1.62, 70.28);
+    push(bTail, 0.12, 0.52, 0.08, 1.16, 1.62, 70.28);
+    push(bTail, 0.24, 0.08, 0.08, 0, 1.18, 70.24);
+    [-1, 1].forEach(function(sd) {
+      push(bBody, 0.10, 0.96, 1.10, sd * 1.38, 1.45, 69.62);
+      push(bBody, 0.10, 0.54, 1.10, sd * 1.38, 3.38, 69.62);
+      push(bDark, 0.12, 0.30, 0.07, sd * 1.48, 2.52, 69.95);
+    });
 
     E.addBatched(root, bBody, bodyMat, { cast: true, receive: true });
     E.addBatched(root, bAccent, accentMat);
@@ -12409,7 +12436,75 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
 
     // Auto-load real surveyed OpenStreetMap chunks committed under assets/osm/ (ODbL 1.0)
     var osmStats = { chunks: 0, roads: 0, buildings: 0, busStops: 0, pois: 0, attribution: '© OpenStreetMap contributors (ODbL 1.0)' };
-    var osmPlasterMats = [E.M(0xd9d2c4), E.M(0xcfc2ae), E.M(0xdcc8b8), E.M(0xc8cfd6)];
+    function makeOsmFacadeMat(baseHex, trimHex, tintHex, seed) {
+      var texObj = E.makeCanvasTex(256, 256, function(g) {
+        g.fillStyle = baseHex;
+        g.fillRect(0, 0, 256, 256);
+        // Subtle vertical monsoon weathering & plaster mottling
+        for (var i = 0; i < 64; i++) {
+          var wx = ((i * 73 + seed * 19) % 256);
+          var wa = 0.03 + ((i * 17) % 10) * 0.005;
+          g.fillStyle = (i % 2 === 0) ? 'rgba(40,35,30,' + wa.toFixed(3) + ')' : 'rgba(255,255,255,' + (wa * 0.7).toFixed(3) + ')';
+          g.fillRect(wx, 0, 3 + (i % 7), 256);
+        }
+        // Horizontal floor slab bands + recessed window bays + occasional AC units
+        var floors = 4, cols = 4, fh = 256 / floors, cw = 256 / cols;
+        for (var r = 0; r < floors; r++) {
+          var fy = r * fh;
+          // Slab ledge & contact shadow line
+          g.fillStyle = trimHex;
+          g.fillRect(0, fy, 256, 5);
+          g.fillStyle = 'rgba(0,0,0,0.12)';
+          g.fillRect(0, fy + 5, 256, 3);
+          for (var c = 0; c < cols; c++) {
+            var cx = c * cw + 11, cy = fy + 16;
+            // Recessed window frame
+            g.fillStyle = 'rgba(0,0,0,0.22)';
+            g.fillRect(cx - 2, cy - 2, 42, 34);
+            // Glass pane gradient
+            var lit = ((r * 7 + c * 11 + seed) % 5 === 0);
+            var wg = g.createLinearGradient(cx, cy, cx, cy + 30);
+            if (lit) {
+              wg.addColorStop(0, '#ffe8b5');
+              wg.addColorStop(1, '#9d8768');
+            } else {
+              wg.addColorStop(0, tintHex);
+              wg.addColorStop(1, '#1e2833');
+            }
+            g.fillStyle = wg;
+            g.fillRect(cx, cy, 38, 30);
+            // Mullion bars
+            g.fillStyle = 'rgba(220,224,230,0.55)';
+            g.fillRect(cx + 18, cy, 2, 30);
+            g.fillRect(cx, cy + 14, 38, 2);
+            // Small balcony railing sill
+            g.fillStyle = trimHex;
+            g.fillRect(cx - 3, cy + 30, 44, 4);
+            // Occasional split-AC condenser unit
+            if ((r + c + seed) % 4 === 0) {
+              g.fillStyle = '#e2e5e9';
+              g.fillRect(cx + 26, cy + 36, 12, 8);
+              g.fillStyle = '#2d323a';
+              g.fillRect(cx + 28, cy + 38, 6, 4);
+            }
+          }
+        }
+      }, 2, 2);
+      if (E.renderer && E.renderer.capabilities && E.renderer.capabilities.getMaxAnisotropy) {
+        texObj.tex.anisotropy = Math.min(8, E.renderer.capabilities.getMaxAnisotropy());
+      }
+      return new T.MeshStandardMaterial({
+        map: texObj.tex,
+        roughness: 0.86,
+        metalness: 0.05
+      });
+    }
+    var osmPlasterMats = [
+      makeOsmFacadeMat('#dfd7c8', '#b8ae9c', '#3c5368', 1), // Warm cream plaster
+      makeOsmFacadeMat('#d5c4ac', '#ad9a7f', '#384c5e', 2), // Ochre / beige Puneri facade
+      makeOsmFacadeMat('#e0ccba', '#b7a08d', '#44586c', 3), // Terracotta sandstone tint
+      makeOsmFacadeMat('#ccd3da', '#9aa4ae', '#364d63', 4)  // Cool grey commercial concrete
+    ];
     var osmRoadMat = E.M(0x2d323b);
     var osmStopMat = E.M(0x165a9c);
 
@@ -16437,7 +16532,9 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
   }
 
   function clearDynamicColliders() {
-    colliders = colliders.filter(function(c) { return c.staticCore; });
+    var kept = colliders.filter(function(c) { return c.staticCore; });
+    colliders.length = 0;
+    for (var i = 0; i < kept.length; i++) colliders.push(kept[i]);
   }
 
   // Register static PCMC core buildings (matching pcmc_city.js footprints, leaving doorway cutouts for the 4 enterable interiors!)
@@ -25694,12 +25791,43 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
       setMsg('Stepped onto ' + currentTarget().name + ' platform.', 2.5);
     }
 
+    function tryZoneTransition() {
+      if (S.zone === 'platform' && S.px >= 4.9 && S.pz >= 27.5 && S.pz <= 36.5) {
+        S.zone = 'concourse';
+        S.px = 14.0; S.pz = 32.0; S.py = -5.42;
+        setMsg('Took stairs/lift down to PCMC Concourse · [E] again near exit for Street', 3.0);
+        return true;
+      }
+      if (S.zone === 'concourse') {
+        if (S.pz >= 30.0 && S.pz <= 38.5 && S.px >= 10.0 && S.px <= 18.0) {
+          S.zone = 'platform';
+          S.px = 4.6; S.pz = 32.0; S.py = 0.915;
+          setMsg('Took lift/escalator up to Platform 1', 2.4);
+          return true;
+        }
+        if (S.pz <= 14.5 || S.px >= 18.5) {
+          S.zone = 'street';
+          S.px = 17.2; S.pz = 18.0; S.py = -13.93;
+          setMsg('Exited PCMC Station onto Pimpri-Chinchwad Street', 2.8);
+          return true;
+        }
+      }
+      if (S.zone === 'street' && Math.hypot(S.px - 17.2, S.pz - 14.0) < 4.5) {
+        S.zone = 'concourse';
+        S.px = 16.5; S.pz = 12.5; S.py = -5.42;
+        setMsg('Entered PCMC Station Concourse via Glass Lift · [E] for Platform 1', 3.0);
+        return true;
+      }
+      return false;
+    }
+
     function toggleSit() {
       if (S.sit) {
         S.px = S.sit.x > 0 ? 0.5 : -0.5;
         S.sit = null;
         return;
       }
+      if (tryZoneTransition()) return;
       if (!inTrain()) {
         setMsg('Board the train first to sit on a seat.', 2);
         return;
@@ -26090,7 +26218,7 @@ var PAF={"purple_up": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAAAAA
         if (inp && inp.jump && S.jumpY <= 0.01 && !S.sit) S.jumpVel = inTrain() ? 3.1 : 6.2;
         if (inp && inp.interact) {
           if (inTrain()) toggleSit();
-          else greetNPC();
+          else if (!tryZoneTransition()) greetNPC();
         }
         // Push player clear of train doorway threshold even if standing still when doors close!
         if (!doorsOpen() && (S.zone === 'train' || S.zone === 'platform')) {

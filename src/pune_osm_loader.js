@@ -236,7 +236,75 @@
 
     // Auto-load real surveyed OpenStreetMap chunks committed under assets/osm/ (ODbL 1.0)
     var osmStats = { chunks: 0, roads: 0, buildings: 0, busStops: 0, pois: 0, attribution: '© OpenStreetMap contributors (ODbL 1.0)' };
-    var osmPlasterMats = [E.M(0xd9d2c4), E.M(0xcfc2ae), E.M(0xdcc8b8), E.M(0xc8cfd6)];
+    function makeOsmFacadeMat(baseHex, trimHex, tintHex, seed) {
+      var texObj = E.makeCanvasTex(256, 256, function(g) {
+        g.fillStyle = baseHex;
+        g.fillRect(0, 0, 256, 256);
+        // Subtle vertical monsoon weathering & plaster mottling
+        for (var i = 0; i < 64; i++) {
+          var wx = ((i * 73 + seed * 19) % 256);
+          var wa = 0.03 + ((i * 17) % 10) * 0.005;
+          g.fillStyle = (i % 2 === 0) ? 'rgba(40,35,30,' + wa.toFixed(3) + ')' : 'rgba(255,255,255,' + (wa * 0.7).toFixed(3) + ')';
+          g.fillRect(wx, 0, 3 + (i % 7), 256);
+        }
+        // Horizontal floor slab bands + recessed window bays + occasional AC units
+        var floors = 4, cols = 4, fh = 256 / floors, cw = 256 / cols;
+        for (var r = 0; r < floors; r++) {
+          var fy = r * fh;
+          // Slab ledge & contact shadow line
+          g.fillStyle = trimHex;
+          g.fillRect(0, fy, 256, 5);
+          g.fillStyle = 'rgba(0,0,0,0.12)';
+          g.fillRect(0, fy + 5, 256, 3);
+          for (var c = 0; c < cols; c++) {
+            var cx = c * cw + 11, cy = fy + 16;
+            // Recessed window frame
+            g.fillStyle = 'rgba(0,0,0,0.22)';
+            g.fillRect(cx - 2, cy - 2, 42, 34);
+            // Glass pane gradient
+            var lit = ((r * 7 + c * 11 + seed) % 5 === 0);
+            var wg = g.createLinearGradient(cx, cy, cx, cy + 30);
+            if (lit) {
+              wg.addColorStop(0, '#ffe8b5');
+              wg.addColorStop(1, '#9d8768');
+            } else {
+              wg.addColorStop(0, tintHex);
+              wg.addColorStop(1, '#1e2833');
+            }
+            g.fillStyle = wg;
+            g.fillRect(cx, cy, 38, 30);
+            // Mullion bars
+            g.fillStyle = 'rgba(220,224,230,0.55)';
+            g.fillRect(cx + 18, cy, 2, 30);
+            g.fillRect(cx, cy + 14, 38, 2);
+            // Small balcony railing sill
+            g.fillStyle = trimHex;
+            g.fillRect(cx - 3, cy + 30, 44, 4);
+            // Occasional split-AC condenser unit
+            if ((r + c + seed) % 4 === 0) {
+              g.fillStyle = '#e2e5e9';
+              g.fillRect(cx + 26, cy + 36, 12, 8);
+              g.fillStyle = '#2d323a';
+              g.fillRect(cx + 28, cy + 38, 6, 4);
+            }
+          }
+        }
+      }, 2, 2);
+      if (E.renderer && E.renderer.capabilities && E.renderer.capabilities.getMaxAnisotropy) {
+        texObj.tex.anisotropy = Math.min(8, E.renderer.capabilities.getMaxAnisotropy());
+      }
+      return new T.MeshStandardMaterial({
+        map: texObj.tex,
+        roughness: 0.86,
+        metalness: 0.05
+      });
+    }
+    var osmPlasterMats = [
+      makeOsmFacadeMat('#dfd7c8', '#b8ae9c', '#3c5368', 1), // Warm cream plaster
+      makeOsmFacadeMat('#d5c4ac', '#ad9a7f', '#384c5e', 2), // Ochre / beige Puneri facade
+      makeOsmFacadeMat('#e0ccba', '#b7a08d', '#44586c', 3), // Terracotta sandstone tint
+      makeOsmFacadeMat('#ccd3da', '#9aa4ae', '#364d63', 4)  // Cool grey commercial concrete
+    ];
     var osmRoadMat = E.M(0x2d323b);
     var osmStopMat = E.M(0x165a9c);
 

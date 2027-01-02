@@ -303,7 +303,9 @@
   }
 
   function clearDynamicColliders() {
-    colliders = colliders.filter(function(c) { return c.staticCore; });
+    var kept = colliders.filter(function(c) { return c.staticCore; });
+    colliders.length = 0;
+    for (var i = 0; i < kept.length; i++) colliders.push(kept[i]);
   }
 
   // Register static PCMC core buildings (matching pcmc_city.js footprints, leaving doorway cutouts for the 4 enterable interiors!)
