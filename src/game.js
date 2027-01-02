@@ -1593,7 +1593,8 @@
       }
       cpuAccum += (performance.now() - frameStart);
 
-      if (G.PM_UI && G.PM_UI.syncHUD) {
+      if (G.PM_UI && G.PM_UI.syncHUD && (!loop._lastHud || now - loop._lastHud >= 50)) {
+        loop._lastHud = now;
         G.PM_UI.syncHUD({
           S: S,
           fps: fpsValue,

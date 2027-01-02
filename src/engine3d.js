@@ -721,7 +721,7 @@
         vramState.scaledNote = vramState.scalerLevel ? ('VRAM auto-scale L' + vramState.scalerLevel) : '';
         changed = true;
       }
-    } else if (fps < 18 && (quality === 'cinematic' || quality === 'ultra')) {
+    } else if ((fps < 22 && quality !== 'low') || (fps < 18 && (quality === 'cinematic' || quality === 'ultra'))) {
       vramState.upStreak = 0;
       vramState.slowStreak++;
       if (vramState.slowStreak >= 6 && vramState.scalerLevel < 2 && !/swiftshader|llvmpipe/i.test(_gpuName)) {
